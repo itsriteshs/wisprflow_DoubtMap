@@ -6,6 +6,8 @@ from app.api.sessions import Service, Token
 from app.domain.errors import DomainError
 from app.providers.capabilities import provider_status
 from app.schemas.dashboard import Dashboard, InterventionPlan, InterventionRequest
+from app.schemas.reassessment import Comparison
+from app.services.reassessment import comparison_view
 from app.schemas.topics import TopicPack
 from app.services.dashboard import dashboard_view, intervention_plan
 from app.services.investigation import read_investigation
@@ -48,7 +50,7 @@ def skip_question(code: SessionCode, round_id: UUID, assignment_id: UUID, body: 
 
 @router.get("/dashboard", response_model_exclude_none=False)
 def dashboard(code: SessionCode, round_id: UUID, request: Request, token: Token, sessions: Service) -> Dashboard:
-    with sessions.teacher_round_scope(code, round_id, token) as (db, room, round_, now):
+    with sessions.teacher_round_scope(code, round_id, token, historical=True) as (db, room, round_, now):
         pack = TopicPack.model_validate(room.pack_snapshot)
         mode = provider_status(request.app.state.voice_service.config).mode
         return dashboard_view(db, round_, sessions._teacher_round(db, round_, now), pack, mode)
@@ -57,8 +59,13 @@ def dashboard(code: SessionCode, round_id: UUID, request: Request, token: Token,
 @router.post("/intervention")
 def intervention(code: SessionCode, round_id: UUID, body: InterventionRequest, token: Token,
                  sessions: Service, concept_id: str | None = None) -> InterventionPlan:
-    with sessions.teacher_round_scope(code, round_id, token, resolve_deadline=False) as (db, room, round_, _):
+    with sessions.teacher_round_scope(code, round_id, token, resolve_deadline=False, historical=True) as (db, room, round_, _):
         pack = TopicPack.model_validate(room.pack_snapshot)
         if concept_id is not None and concept_id not in round_.focus_concept_ids:
             raise DomainError(400, "INVALID_FOCUS", "Choose a concept from this assessment.")
         return intervention_plan(pack, read_investigation(db, round_, pack), body.minutes, concept_id)
+
+@router.get("/comparison")
+def comparison(code: SessionCode, round_id: UUID, token: Token, sessions: Service) -> Comparison:
+    with sessions.teacher_round_scope(code, round_id, token, historical=True) as (db, _, round_, _now):
+        return comparison_view(db, round_)

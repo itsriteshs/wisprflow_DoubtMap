@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.domain.errors import DomainError
-from app.schemas.sessions import CreateSession, JoinSession, JoinedSession, RoundState, SessionCode, SessionInput, StudentSession, TeacherSession
+from app.schemas.sessions import CreateSession, JoinSession, JoinedSession, ReassessmentRequest, RoundState, SessionCode, SessionInput, SimulationConfig, SimulationPatch, StudentSession, TeacherSession
 from app.services.sessions import SessionService, invalid_capability
 
 
@@ -85,3 +85,12 @@ def end_round(code: SessionCode, round_id: UUID, body: SessionInput, token: Toke
 def delete_session(code: SessionCode, token: Token, service: Service) -> Response:
     service.delete(code, token)
     return Response(status_code=204)
+
+@router.patch("/{code}/simulation")
+def update_simulation(code: SessionCode, body: SimulationPatch, token: Token, service: Service) -> SimulationConfig:
+    return service.update_simulation(code, token, body)
+
+
+@router.post("/{code}/rounds/{round_id}/reassess")
+def reassess(code: SessionCode, round_id: UUID, body: ReassessmentRequest, token: Token, service: Service) -> RoundState:
+    return service.reassess(code, round_id, token, body)

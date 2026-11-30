@@ -10,12 +10,12 @@ from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
 
 from app.domain.errors import DomainError
-from app.models.diagnostic import Assignment, Attempt, SchedulerEvent
+from app.models.diagnostic import Assignment, Attempt, Diagnosis, SchedulerEvent
 from app.models.sessions import RoundMember
 from app.repositories.diagnostic import abandon_pending, finish_assignment, open_assignment
 from app.schemas.diagnostic import Answer, AnswerResult, AssignmentView, DiagnosticResult, NextAssignment
 from app.schemas.topics import TopicPack
-from app.services.allocation import REASONS, allocate
+from app.services.allocation import REASONS, allocate, allocate_reassessment
 from app.services.investigation import read_investigation
 from app.services.diagnostic_reasoning import (
     PROMPT, DiagnosticContext, Turn, needs_initial_probe, question_text, result, rule_diagnosis,
@@ -77,9 +77,11 @@ class Conversation:
         self.sessions = sessions
 
     def next(self, code, round_id, token):
-        with self.sessions.student_round_scope(code, round_id, token) as (db, room, round_, participant, now):
+        with self.sessions.student_round_scope(code, round_id, token, opt_in=True) as (db, room, round_, participant, now):
             if round_.status == "COMPLETE":
                 return NextAssignment(assignment=None, state="COMPLETE", reason="DEADLINE")
+            if round_.kind == "REASSESS" and round_.status == "LOBBY":
+                return NextAssignment(assignment=None, state="LOBBY")
             active(round_, now)
             assignment = open_assignment(db, round_id, participant.id)
             if assignment is not None:
@@ -97,7 +99,17 @@ class Conversation:
                 if data.seen:
                     member.completed_at = now
                 return NextAssignment(assignment=None, state="COMPLETE", reason="TIME")
-            decision = allocate(data, pack.questions, room.objective_ids)
+            if round_.kind == "REASSESS":
+                prior = dict(db.execute(select(Assignment.concept_id, Assignment.question_id).where(
+                    Assignment.round_id == round_.parent_round_id, Assignment.participant_id == participant.id,
+                )).all())
+                matched = set(db.scalars(select(Assignment.concept_id)
+                    .join(Diagnosis, Diagnosis.assignment_id == Assignment.id)
+                    .where(Assignment.round_id == round_.parent_round_id, Assignment.participant_id == participant.id,
+                           Diagnosis.outcome.in_(("UNDERSTOOD", "MISCONCEPTION")))))
+                decision = allocate_reassessment(data, pack.questions, prior, matched)
+            else:
+                decision = allocate(data, pack.questions, room.objective_ids)
             if decision is None:
                 if data.seen:
                     member.completed_at = now
@@ -162,13 +174,16 @@ class Conversation:
             current = next(q for q in pack.questions if q.id == assignment.current_question_id)
             remaining = (round_.deadline_at - now).total_seconds()
             used = {turn.question_id for turn in turns}
-            followups = [q for q in pack.questions if q.id in initial.followup_ids and q.id not in used]
-            followups.sort(key=lambda q: initial.followup_ids.index(q.id))
+            followup_ids = initial.followup_ids
+            if initial.kind == "REASSESS" and not followup_ids:
+                followup_ids = next(q.followup_ids for q in pack.questions
+                                    if q.kind == "INITIAL" and q.concept_id == initial.concept_id)
+            followups = {q.id: q for q in pack.questions if q.id in followup_ids and q.id not in used}
             context = DiagnosticContext(
                 concept=next(c for c in pack.concepts if c.id == assignment.concept_id),
                 current_question=current,
                 misconceptions=[m for m in pack.misconceptions if m.id in initial.misconception_ids],
-                followups=followups if assignment.followup_count < 2 and remaining >= MIN_FOLLOWUP_SECONDS else [],
+                followups=[followups[key] for key in followup_ids if key in followups] if assignment.followup_count < 2 and remaining >= MIN_FOLLOWUP_SECONDS else [],
                 turns=[Turn(str(turn.id), turn.turn_index, turn.question_text, turn.transcript) for turn in turns],
                 language=participant.language, remaining_seconds=int(remaining),
             )

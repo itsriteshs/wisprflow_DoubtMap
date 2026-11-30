@@ -6,7 +6,8 @@ from app.services.investigation import ConceptEvidence, Investigation
 
 MAX_CONCEPTS = 2
 SUFFICIENT_CLASSIFIED = 6
-REASONS = {"CONFLICT": "Conflicting classified responses need further investigation.",
+REASONS = {"MATCHED": "An alternate question checks a previously classified concept.",
+           "CONFLICT": "Conflicting classified responses need further investigation.",
            "PREREQUISITE": "Independent downstream diagnoses suggest a possible prerequisite gap.",
            "VERIFY": "An emerging misconception needs independent verification.",
            "COVERAGE": "This concept needs more classroom coverage.",
@@ -88,3 +89,17 @@ def allocate(data: Investigation, questions: tuple[Question, ...], objectives: l
         question = next((variants[key] for key in initial.followup_ids
                          if set(variants[key].misconception_ids) & eligible[concept].emerging), initial)
     return Allocation(initial, question, reason, mode, components[concept], eligible[concept])
+
+
+def allocate_reassessment(data: Investigation, questions: tuple[Question, ...], prior: dict[str, str],
+                          matched: set[str]) -> Allocation | None:
+    if len(data.seen) >= MAX_CONCEPTS:
+        return None
+    variants = [q for q in questions if q.kind == "REASSESS" and q.concept_id in data.concepts
+                and q.concept_id not in data.seen and prior.get(q.concept_id) != q.id]
+    if not variants:
+        return None
+    question = min(variants, key=lambda q: (q.concept_id not in matched, data.concepts[q.concept_id].assigned, q.id))
+    evidence = data.concepts[question.concept_id]
+    reason = "MATCHED" if question.concept_id in matched else "BALANCED"
+    return Allocation(question, question, reason, "REASSESS", priority(evidence), evidence)

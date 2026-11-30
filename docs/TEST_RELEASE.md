@@ -46,3 +46,9 @@ Record with consenting adult volunteers only; do not save audio files or names i
 
 ## Deck outline (8–10 slides, all essential points in text)
 1 title and one-line value proposition; 2 problem and evidence with verified source notes; 3 product user journey; 4 distributed graph-aware investigation and evidence safeguards; 5 actual prototype and measured tests vs future features; 6 users and market (schools/colleges, realistic reachable subset; no double counting, cited population stats); 7 dependencies and risks (Groq model quotas/pricing, device TTS, keyless fallback, migration to local models future, privacy); 8 launch (pilot 10 classrooms/400 students proposed, partnerships, 4-week evaluation, adoption goals conditional); 9 impact and next steps, no fabricated outcomes; 10 optional architecture/test evidence. Use searchable text; no infographic-only slides.
+
+## Phase 07 and 08 regression coverage
+
+- The frontend TCP vector tests cover nine points for each of the four supported thresholds and both misconception models, including invalid input.
+- The PostgreSQL suite checks teacher-only settings, partial updates, session isolation, concurrent reassessment creation, replay conflicts, preserved identities, explicit enrollment, alternate questions, initial history and comparison privacy. Its labelled synthetic aggregate fixture demonstrates all four transitions, a +50-point matched result, a negative result and a null denominator.
+- The Chromium feedback-loop test runs with separate teacher and student contexts. It submits text through the real app, opens the demonstration from a persisted misconception, confirms setting changes, checks refresh and mobile-width layout, creates and starts a follow-up separately, and verifies the new question and matched report. The synthetic microphone fixture and live Groq checks are reported separately in [PROGRESS.md](PROGRESS.md).

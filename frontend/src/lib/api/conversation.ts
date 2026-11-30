@@ -22,7 +22,7 @@ export type ConfirmedAnswer = {
   transcript_status: "CONFIRMED" | "EDITED";
 };
 
-type Next = { assignment: Assignment | null; state: Assignment["status"] | "COMPLETE"; reason?: string | null };
+type Next = { assignment: Assignment | null; state: Assignment["status"] | "COMPLETE" | "LOBBY"; reason?: string | null };
 type Receipt = { assignment?: Assignment; state: "FOLLOWUP" | "COMPLETE" | "PROCESSING"; message: string };
 
 function isAssignment(value: unknown): value is Assignment {
@@ -35,7 +35,7 @@ function isAssignment(value: unknown): value is Assignment {
 }
 
 function isNext(value: unknown): value is Next {
-  return isRecord(value) && (value.state === "COMPLETE" ? value.assignment === null
+  return isRecord(value) && ((value.state === "COMPLETE" || value.state === "LOBBY") ? value.assignment === null
     : isAssignment(value.assignment) && value.state === value.assignment.status);
 }
 

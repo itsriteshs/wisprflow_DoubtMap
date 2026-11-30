@@ -38,6 +38,7 @@ export type Recommendation = {
   score: number;
   analogy: string | null;
   demonstration: string | null;
+  reassessment_concept_ids: string[];
 };
 
 type Allocation = {
@@ -97,7 +98,7 @@ function isRecommendation(value: unknown): value is Recommendation {
     && strings(value.concept_ids) && strings(value.steps)
     && counts(value, ["estimated_minutes", "affected_count", "downstream_count"])
     && typeof value.score === "number" && Number.isFinite(value.score)
-    && nullableText(value.analogy) && nullableText(value.demonstration);
+    && nullableText(value.analogy) && nullableText(value.demonstration) && strings(value.reassessment_concept_ids);
 }
 
 function isAllocation(value: unknown): value is Allocation {
@@ -122,9 +123,47 @@ function isPlan(value: unknown): value is InterventionPlan {
     && Array.isArray(value.recommendations) && value.recommendations.every(isRecommendation);
 }
 
+type ConceptComparison = {
+  concept_id: string;
+  matched_classified: number;
+  before_understood: number;
+  after_understood: number;
+  before_misconception: number;
+  after_misconception: number;
+  before_only_classified: number;
+  after_only_classified: number;
+  insufficient_excluded: number;
+  delta_percentage_points: number | null;
+  transitions: { u_u: number; u_m: number; m_u: number; m_m: number };
+};
+
+export type Comparison = {
+  initial_round_id: string;
+  reassessment_round_id: string;
+  finalized: boolean;
+  participation: { initial_joined: number; reassessment_joined: number; returning_joined: number; new_joined: number };
+  comparison: ConceptComparison[];
+};
+
+function isComparison(value: unknown): value is Comparison {
+  return isRecord(value) && words(value, ["initial_round_id", "reassessment_round_id"])
+    && typeof value.finalized === "boolean" && isRecord(value.participation)
+    && counts(value.participation, ["initial_joined", "reassessment_joined", "returning_joined", "new_joined"])
+    && Array.isArray(value.comparison) && value.comparison.every((item) => isRecord(item)
+      && typeof item.concept_id === "string"
+      && counts(item, ["matched_classified", "before_understood", "after_understood", "before_misconception",
+        "after_misconception", "before_only_classified", "after_only_classified", "insufficient_excluded"])
+      && isRecord(item.transitions) && counts(item.transitions, ["u_u", "u_m", "m_u", "m_m"])
+      && (item.delta_percentage_points === null || (typeof item.delta_percentage_points === "number"
+        && Math.abs(item.delta_percentage_points) <= 100)));
+}
+
 export const dashboardApi = {
   get: (code: string, round: string, token: string, signal: AbortSignal) =>
     requestApi(`sessions/${code}/rounds/${round}/dashboard`, isDashboard,
+      { headers: { Authorization: `Bearer ${token}` }, signal }),
+  comparison: (code: string, round: string, token: string, signal: AbortSignal) =>
+    requestApi(`sessions/${code}/rounds/${round}/comparison`, isComparison,
       { headers: { Authorization: `Bearer ${token}` }, signal }),
   plan: (code: string, round: string, token: string, minutes: number, concept?: string) =>
     requestApi(`sessions/${code}/rounds/${round}/intervention${concept ? `?concept_id=${encodeURIComponent(concept)}` : ""}`,

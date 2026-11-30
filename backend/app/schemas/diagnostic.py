@@ -30,7 +30,7 @@ class AssignmentView(BaseModel):
 
 class NextAssignment(BaseModel):
     assignment: AssignmentView | None
-    state: Literal["ASSIGNED", "PROCESSING", "FOLLOWUP", "COMPLETE"]
+    state: Literal["ASSIGNED", "PROCESSING", "FOLLOWUP", "COMPLETE", "LOBBY"]
     reason: str | None = None
 
 

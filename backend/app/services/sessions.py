@@ -7,6 +7,7 @@ from secrets import choice
 from uuid import UUID, uuid4
 import re
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -16,7 +17,7 @@ from app.models.diagnostic import Assignment
 from app.models.sessions import ClassroomSession, Participant, RetiredSessionCode, Round, RoundMember
 from app.repositories import diagnostic
 from app.repositories import sessions as repository
-from app.schemas.sessions import CreateSession, JoinSession, JoinedSession, RoundState, StudentRoundState, StudentSession, TeacherSession
+from app.schemas.sessions import CreateSession, JoinSession, JoinedSession, ReassessmentRequest, RoundState, SimulationConfig, SimulationPatch, StudentRoundState, StudentSession, TeacherSession
 from app.schemas.topics import TopicPack
 from app.services.topics import approved_graph
 
@@ -107,7 +108,7 @@ class SessionService:
                 classroom.current_round_id = current.id
                 return TeacherSession(
                     code=classroom.code, round_state=self._teacher_round(db, current, now),
-                    approved_graph=graph,
+                    approved_graph=graph, simulation=self._simulation(classroom),
                 )
         raise DomainError(503, "CODE_UNAVAILABLE", "Could not generate a session code. Try again.")
 
@@ -115,11 +116,12 @@ class SessionService:
         now = self.clock()
         self._ensure_retained(classroom, now)
         current = db.get(Round, classroom.current_round_id)
+        initial = current if current.kind == "INITIAL" else db.get(Round, current.parent_round_id)
         if (
             classroom.pack_snapshot["id"] != body.topic_id
             or set(classroom.objective_ids) != set(body.objective_ids)
-            or current.duration_seconds != body.duration_seconds
-            or current.expected_size != body.expected_size
+            or initial.duration_seconds != body.duration_seconds
+            or initial.expected_size != body.expected_size
         ):
             raise DomainError(409, "CREATE_CONFLICT", "This creation credential is tied to a different draft.")
         self._resolve_deadline(db, classroom, current, now)
@@ -172,6 +174,52 @@ class SessionService:
 
             return JoinedSession(participant_id=participant.id, round_state=self._student_round(current, now))
 
+    @staticmethod
+    def _simulation(classroom: ClassroomSession) -> SimulationConfig | None:
+        if classroom.pack_snapshot["id"] != "tcp_congestion_control":
+            return None
+        return SimulationConfig(threshold=classroom.simulation_threshold,
+                                show_misconception=classroom.simulation_show_misconception)
+
+    def update_simulation(self, code: str, token: str, body: SimulationPatch) -> SimulationConfig:
+        with self.teacher_round_scope(code, None, token, resolve_deadline=False) as (_, room, _, _now):
+            if self._simulation(room) is None:
+                raise DomainError(400, "SIMULATION_UNAVAILABLE", "Use the approved teaching plan for this topic.")
+            if body.threshold is not None:
+                room.simulation_threshold = body.threshold
+            if body.show_misconception is not None:
+                room.simulation_show_misconception = body.show_misconception
+            return self._simulation(room)
+
+    def reassess(self, code: str, round_id: UUID, token: str, body: ReassessmentRequest) -> RoundState:
+        with self.teacher_round_scope(code, round_id, token, historical=True) as (db, room, source, now):
+            if source.kind != "INITIAL" or source.status != "COMPLETE":
+                raise DomainError(409, "REASSESS_SOURCE", "Complete the initial assessment first.")
+            existing = db.scalar(select(Round).where(
+                Round.session_id == room.id, Round.number == source.number + 1,
+            ))
+            requested = sorted(body.concept_ids)
+            if existing:
+                if (existing.operation_id == body.operation_id and existing.focus_concept_ids == requested
+                        and existing.duration_seconds == body.duration_seconds):
+                    self._resolve_deadline(db, room, existing, now)
+                    return self._teacher_round(db, existing, now)
+                raise DomainError(409, "REASSESS_CONFLICT", "A reassessment already exists for this classroom.")
+            pack = TopicPack.model_validate(room.pack_snapshot)
+            variants = {q.concept_id for q in pack.questions if q.kind == "REASSESS"}
+            if not set(requested) <= (set(source.focus_concept_ids) & variants):
+                raise DomainError(400, "INVALID_FOCUS", "Choose assessed concepts with approved alternate questions.")
+            if room.current_round_id != source.id:
+                raise DomainError(409, "REASSESS_CONFLICT", "This classroom already has a newer round.")
+            current = Round(id=uuid4(), session_id=room.id, parent_round_id=source.id, operation_id=body.operation_id,
+                            number=source.number + 1, kind="REASSESS", focus_concept_ids=requested,
+                            duration_seconds=body.duration_seconds, status="LOBBY", version=1, created_at=now)
+            db.add(current)
+            room.current_round_id = current.id
+            room.updated_at = now
+            room.expires_at = now + self.retention
+            return self._teacher_round(db, current, now)
+
     def teacher_state(self, code: str, token: str) -> TeacherSession:
         with self._session(code) as (db, classroom, now):
             self._authorize(db, classroom, token, "teacher")
@@ -180,12 +228,14 @@ class SessionService:
             return self._teacher_view(db, classroom, current, now)
 
     @contextmanager
-    def teacher_round_scope(self, code: str, round_id: UUID | None, token: str, *, resolve_deadline=True):
+    def teacher_round_scope(self, code: str, round_id: UUID | None, token: str, *, resolve_deadline=True, historical=False):
         with self._session(code) as (db, classroom, now):
             self._authorize(db, classroom, token, "teacher")
-            if round_id is not None and classroom.current_round_id != round_id:
+            if not historical and round_id is not None and classroom.current_round_id != round_id:
                 raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round for this session.")
-            current = db.get(Round, classroom.current_round_id)
+            current = db.get(Round, round_id or classroom.current_round_id)
+            if current is None or current.session_id != classroom.id:
+                raise DomainError(404, "ROUND_NOT_FOUND", "This round is unavailable for this session.")
             if resolve_deadline:
                 self._resolve_deadline(db, classroom, current, now)
             yield db, classroom, current, now
@@ -193,7 +243,7 @@ class SessionService:
     def teacher_intent_context(self, code: str, token: str):
         with self.teacher_round_scope(code, None, token, resolve_deadline=False) as (_, classroom, current, now):
             status = "COMPLETE" if current.deadline_at and current.deadline_at <= now else current.status
-            return status, set(current.focus_concept_ids), TopicPack.model_validate(classroom.pack_snapshot)
+            return status, set(current.focus_concept_ids), TopicPack.model_validate(classroom.pack_snapshot), current.kind
 
     def student_state(self, code: str, token: str) -> StudentSession:
         with self._session(code) as (db, classroom, now):
@@ -204,19 +254,25 @@ class SessionService:
             return StudentSession(
                 participant_id=participant.id, language=participant.language,
                 topic_title=classroom.pack_snapshot["title"],
+                is_round_member=db.get(RoundMember, (current.id, participant.id)) is not None,
                 round_state=self._student_round(current, now),
             )
 
     @contextmanager
-    def student_round_scope(self, code: str, round_id: UUID, token: str):
+    def student_round_scope(self, code: str, round_id: UUID, token: str, *, opt_in=False):
         with self._session(code) as (db, classroom, now):
             participant = self._authorize(db, classroom, token, "student")
             if classroom.current_round_id != round_id:
                 raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round.")
-            if db.get(RoundMember, (round_id, participant.id)) is None:
-                raise wrong_scope()
             current = db.get(Round, round_id, with_for_update=True)
             self._resolve_deadline(db, classroom, current, now)
+            if db.get(RoundMember, (round_id, participant.id)) is None:
+                if not opt_in or current.kind != "REASSESS":
+                    raise wrong_scope()
+                if current.status != "COMPLETE":
+                    db.add(RoundMember(round_id=round_id, participant_id=participant.id,
+                                       session_id=classroom.id, joined_at=now))
+                    self._touch(classroom, current, now)
             yield db, classroom, current, participant, now
 
     def assignment_voice_context(self, code: str, round_id: UUID, assignment_id: UUID, token: str):
@@ -312,8 +368,6 @@ class SessionService:
                     return None
                 raise wrong_scope()
             # An unlocked lookup avoids locking a second classroom in this transaction.
-            from sqlalchemy import select
-
             known = db.scalar(select(ClassroomSession.id).where(ClassroomSession.teacher_token_hash == digest))
             if known is not None:
                 raise wrong_scope()
@@ -369,4 +423,5 @@ class SessionService:
         return TeacherSession(
             code=classroom.code, round_state=self._teacher_round(db, current, now),
             approved_graph=approved_graph(pack, classroom.objective_ids),
+            simulation=self._simulation(classroom), parent_round_id=current.parent_round_id,
         )

@@ -91,7 +91,10 @@ def test_full_pack_and_private_content_boundaries(client):
     assert student_state.json()["language"] == "hi"
     assert made["approved_graph"] == preview
     for public in [preview, made, registered.json(), student_state.json(), state(client, code, teacher).json()]:
-        serialized = str(public)
+        clean = {key: value for key, value in public.items() if key != "simulation"}
+        if "simulation" in public:
+            assert public["simulation"] == {"threshold": 16, "show_misconception": True}
+        serialized = str(clean)
         for private in ("required_reasoning", "rubric", "misconception", "token_hash", "pack_snapshot", teacher, student):
             assert private not in serialized
     assert not {"joined_count", "completed_count", "expected_size"} & student_state.json()["round_state"].keys()

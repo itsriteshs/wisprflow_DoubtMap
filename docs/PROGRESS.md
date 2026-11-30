@@ -10,8 +10,8 @@ Phases 00 and 01 are verified. The owner accepted Phases 02 and 03 as engineerin
 | 04 Diagnosis | ENGINEERING PASS | Migration, 93 backend tests, 11 frontend tests, 8 Chromium tests, and live Groq diagnostics | Authentic microphone and physical-device acceptance NOT RUN |
 | 05 Allocation | ENGINEERING PASS | 21 targeted allocation and diagnosis tests, concurrent balance, and paired counterfactual | Consenting classroom demonstration remains NOT RUN |
 | 06 Dashboard | ENGINEERING PASS | 107 backend, 13 frontend, and 9 Chromium tests, live Groq integration, and responsive browser rerun | Authentic voice and physical-device acceptance deferred |
-| 07 Simulation | NOT STARTED | | |
-| 08 Reassessment | NOT STARTED | | |
+| 07 Simulation | ENGINEERING PASS | Deterministic curves, PostgreSQL-backed controls, browser automation and live synthetic-audio Groq verification | Authentic microphone and physical-device acceptance deferred to Phase 09 |
+| 08 Reassessment | ENGINEERING PASS | Matched PostgreSQL fixtures, connected browser flow, live Groq intent and diagnosis, and restart persistence | Consenting classroom acceptance remains NOT RUN |
 | 09 Hardening | NOT STARTED | | |
 | 10 Release | NOT STARTED | | |
 
@@ -224,3 +224,48 @@ The first live run exposed redundant probes after an explicit curated misconcept
 | Credential and checkpoint review | PASS. Local `.env` remains ignored. No credential patterns or audio artifacts were found in checked candidate files and no provider credentials are configured in the frontend runtime. |
 
 Authentic microphone, Tamil/Tanglish speech quality, and physical Safari/iPhone testing remain deferred to Phase 09. The older rounds keep their original curriculum snapshots and have no retroactive completion receipts. The presentation cutoffs and priority weights are engineering heuristics. No production-scale voice capacity was measured. The working source remains available for review against `phase-04-checkpoint` at `5dd82ea`. Suggested commit message is `feat: add adaptive investigation and live classroom intelligence`.
+
+## 2026-11-30, Phase 07 TCP teaching simulation
+
+The teacher workspace opens the TCP demonstration from an approved intervention with evidence. A stored `SS_LOSS_ONLY` finding selected the continued-doubling comparison and displayed the actual independent count and limited-evidence label in Chromium. `THRESHOLD_CAP` selects the capped curve. Rooms without a compatible finding offer an illustrative comparison. Incompatible topics use the teaching plan.
+
+Migration `0005_feedback_loop` adds session-scoped threshold and visibility fields to PostgreSQL. The authorized `PATCH /api/v1/sessions/{code}/simulation` applies a partial update. Teacher state returns the result across refresh and restart. Manual controls and confirmed `OPEN_SIMULATION` and `UPDATE_SIMULATION` commands use the same workspace and API. An invalid 7 returns clarification or a schema error.
+
+The Recharts curves use these nine-point vectors for RTT 0 through RTT 8. All values are segments in the simplified model with no packet loss.
+
+| Threshold | Correct | THRESHOLD_CAP |
+| --- | --- | --- |
+| 4 | 1, 2, 4, 5, 6, 7, 8, 9, 10 | 1, 2, 4, 4, 4, 4, 4, 4, 4 |
+| 8 | 1, 2, 4, 8, 9, 10, 11, 12, 13 | 1, 2, 4, 8, 8, 8, 8, 8, 8 |
+| 16 | 1, 2, 4, 8, 16, 17, 18, 19, 20 | 1, 2, 4, 8, 16, 16, 16, 16, 16 |
+| 32 | 1, 2, 4, 8, 16, 32, 33, 34, 35 | 1, 2, 4, 8, 16, 32, 32, 32, 32 |
+
+`SS_LOSS_ONLY` produces 1, 2, 4, 8, 16, 32, 64, 128, 256 at every threshold. The fixture results establish the numerical model and its rendering, including a 390 px browser viewport.
+
+## 2026-11-30, Phase 08 Matched reassessment
+
+A completed initial assessment can create one follow-up lobby with `POST /api/v1/sessions/{code}/rounds/{round_id}/reassess`. The operation UUID and session lock make retries idempotent and concurrent creation safe. Starting the timer remains a separate action. Returning students keep their original participant identity, browser capability and language. They can opt in before or after the follow-up starts. Returning students are assigned an approved `REASSESS` question, prioritizing a focus concept classified in the parent round. The initial map, misconception clusters and intervention recommendations stay accessible. Initial writes are rejected after the follow-up is created.
+
+`GET /api/v1/sessions/{code}/rounds/{round_id}/comparison` reports teacher-only aggregates per concept. It matches classified outcomes by participant and concept. Joined, returning and new counts are separate from classified counts. Missing, unclassified and different-concept outcomes cannot create a match. The report distinguishes provisional from final results and shows null change when no pairs qualify.
+
+In the labelled PostgreSQL fixture, 12 matched participants went from 4 understood and 8 misconceptions to 10 understood and 2 misconceptions. That is +50 percentage points and a net decrease of 6 misconceptions. Transitions were 3 understood to understood, 1 understood to misconception, 7 misconception to understood, and 1 misconception to misconception. It also produced two before-only, one after-only and two insufficient-only participants for slow start. A separate concept produced −100 percentage points on one pair, and the concept with no pairs returned null. These diagnostics are formative and describe immediate matched responses from the assessed sample.
+
+### Live provider and persistence verification
+
+The first live Groq run returned `OPEN_SIMULATION` (0.92 s), `UPDATE_SIMULATION` with threshold 8 (0.84 s) and visibility false (0.88 s), and `CLARIFY` for threshold 7 (0.78 s). The reassessment command initially received a rejected response. A shared-prompt retry returned unsupported. Splitting classroom and draft instructions fixed that case. The final scoped prompt returned `START_REASSESSMENT` for slow start and 120 seconds (0.72 s). A live Groq diagnosis of a synthetic confirmed text answer to `slow_start_reassess` returned `COMPLETE` (0.78 s). PostgreSQL stored `UNDERSTOOD` with method `LLM` and an evidence span. The report showed one misconception-to-understood transition. Restarting the backend preserved threshold 8, hidden comparison, the original misconception, and the matched report. The probe room was discarded after verification.
+
+A separate Chromium run recorded an English text-to-speech clip through a synthetic microphone. The actual Groq Whisper response recognized the threshold command in 0.67 s with no transcript edit. The actual Groq reasoner proposed threshold 8. The browser retained threshold 16 until explicit confirmation, then the PATCH succeeded and the chart rendered threshold 8.
+
+### Combined engineering gate
+
+| Check | Actual result |
+| --- | --- |
+| Compose config, build, migration and health | PASS. The working frontend, backend and database are healthy at `localhost:3000`, with Alembic at `0005_feedback_loop`. |
+| `./scripts/test-backend.sh` | PASS. 125 tests with schema parity. One existing Starlette TestClient deprecation warning. |
+| `./scripts/test-frontend.sh` | PASS. Lint, type checking, 18 tests and a production build. |
+| `./scripts/smoke.sh` | PASS. Isolated keyless startup, proxied health, outage recovery, and database persistence. |
+| `./scripts/test-e2e.sh` | PASS. 10 Chromium tests across separate keyless and speech-fixture stages. The connected workflow verified the misconception, simulation configuration, explicit follow-up creation and start, student opt-in, synchronized round deadline, alternate question, matched transitions and historical map navigation. |
+| Live Groq integration | PASS. Scoped simulator and follow-up intents, validated reassessment diagnosis, and synthetic microphone recognition and chart update. |
+| Authentic microphone, multilingual speech quality, physical Safari/iPhone and consenting classroom demo | NOT RUN. Earlier language and device deferrals remain recorded for Phase 09. |
+
+Phases 07 and 08 are engineering-complete. The prototype permits one follow-up per classroom and samples at most two concepts per participant per round. Evidence remains limited to the approved TCP pack. The matched report describes immediate changes in the assessed group. No new credentials or human action were required for the engineering checks. The verified private GitHub baseline is `3ecc899`. Suggested checkpoint message is `feat: add TCP teaching simulation and matched reassessment`.

@@ -31,9 +31,18 @@ export type RoundState = StudentRoundState & {
   expected_size: number | null;
 };
 
-export type TeacherSession = { code: string; round_state: RoundState; approved_graph: ApprovedGraph };
+export const thresholds = [4, 8, 16, 32] as const;
+export type Threshold = typeof thresholds[number];
+export type SimulationConfig = { threshold: Threshold; show_misconception: boolean };
+export type TeacherSession = {
+  code: string;
+  round_state: RoundState;
+  approved_graph: ApprovedGraph;
+  simulation: SimulationConfig | null;
+  parent_round_id: string | null;
+};
 export type JoinedSession = { participant_id: string; round_state: StudentRoundState };
-export type StudentSession = JoinedSession & { language: Language; topic_title: string };
+export type StudentSession = JoinedSession & { language: Language; topic_title: string; is_round_member: boolean };
 export type CreateSession = {
   teacher_token: string;
   topic_id: string;
@@ -82,9 +91,16 @@ export function isRound(value: unknown): value is RoundState {
     && (value.expected_size === null || isPositiveInteger(value.expected_size)) && isStudentRound(value);
 }
 
+function isSimulation(value: unknown): value is SimulationConfig {
+  return isRecord(value) && thresholds.some((threshold) => value.threshold === threshold)
+    && typeof value.show_misconception === "boolean";
+}
+
 function isTeacherSession(value: unknown): value is TeacherSession {
   return isRecord(value) && typeof value.code === "string" && sessionCode.test(value.code)
-    && isRound(value.round_state) && isApprovedGraph(value.approved_graph);
+    && isRound(value.round_state) && isApprovedGraph(value.approved_graph)
+    && (value.simulation === null || isSimulation(value.simulation))
+    && (value.parent_round_id === null || typeof value.parent_round_id === "string");
 }
 
 function isJoinedSession(value: unknown): value is JoinedSession {
@@ -93,7 +109,7 @@ function isJoinedSession(value: unknown): value is JoinedSession {
 
 function isStudentSession(value: unknown): value is StudentSession {
   return isRecord(value) && typeof value.language === "string" && Object.hasOwn(languages, value.language)
-    && typeof value.topic_title === "string" && isJoinedSession(value);
+    && typeof value.topic_title === "string" && typeof value.is_round_member === "boolean" && isJoinedSession(value);
 }
 
 function authorize(token: string): HeadersInit {
@@ -121,6 +137,11 @@ export const sessionsApi = {
     requestApi(`sessions/${code}/student/state`, isStudentSession, { signal, headers: authorize(token) }),
   changeRound: (code: string, round: string, token: string, action: "start" | "end") =>
     requestApi(`sessions/${code}/rounds/${round}/${action}`, isRound, post({}, token)),
+  simulation: (code: string, token: string, patch: Partial<SimulationConfig>) =>
+    requestApi(`sessions/${code}/simulation`, isSimulation, { ...post(patch, token), method: "PATCH" }),
+  reassess: (code: string, round: string, token: string,
+    body: { operation_id: string; concept_ids: string[]; duration_seconds: number }) =>
+    requestApi(`sessions/${code}/rounds/${round}/reassess`, isRound, post(body, token)),
   delete: (code: string, token: string) =>
     requestApi(`sessions/${code}`, (value): value is undefined => value === undefined, {
       method: "DELETE", headers: authorize(token),

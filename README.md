@@ -1,6 +1,6 @@
 # DoubtMap
 
-DoubtMap is a voice-first classroom feedback prototype. Teachers create a TCP congestion-control assessment with voice commands or manual controls. Students join a timed room, answer approved questions by voice or text, and receive a follow-up when more reasoning is needed. Classroom evidence guides later questions and feeds a live teacher concept map and teaching plan.
+DoubtMap is a voice-first classroom feedback prototype. Teachers create a TCP congestion-control assessment with voice commands or manual controls. Students join a timed room, answer approved questions by voice or text, and receive a follow-up when more reasoning is needed. Classroom evidence guides later questions and feeds a live teacher concept map and teaching plan. The teacher can demonstrate detected TCP misconceptions and run a follow-up check with matched before-and-after results.
 
 ## Start locally
 
@@ -86,6 +86,15 @@ Open a fresh TCP session and leave the teacher tab on the session page. The conc
 The scheduler first balances coverage. Later it considers classified responses, pending work, mixed findings, emerging misconceptions, and approved prerequisite hints. A hint can lead to a question on a prerequisite. It cannot establish a finding for that prerequisite. The investigation panel shows actual reasons from saved assignment decisions. Rates describe the assessed sample under adaptive allocation. Groups smaller than three show counts with a limited-evidence label.
 
 In **Teaching support**, enter a time from 1 to 15 minutes or use the existing microphone and transcript review. Try “I have five minutes left. What should I explain again?” You can also type the command. The server ranks approved activities from the current evidence and returns the activities that fit. Replay reads a summary from those results, where device voices are available. The teacher retains the completed dashboard after ending the assessment.
+
+## Demonstrate a finding and check understanding again
+
+1. Select **Slow start** when creating the assessment. After a student submits reasoning and gets any needed probe, open **Teaching support** and request a plan. A finding about doubling until packet loss or treating the threshold as a hard cap can open the TCP simulation from that plan. The model displays the independent participant count. With no compatible finding, **Open TCP simulation** shows an explicitly illustrative comparison.
+2. Try “Change the threshold to eight” or “Hide the incorrect behavior” in the teacher command box. Confirm the proposed change to save it for the session. You can also use manual chart controls. Available thresholds are 4, 8, 16 and 32 segments. The no-loss model starts at one segment, doubles up to the threshold, then adds one segment per RTT. The two incorrect models keep doubling or stop growing at the threshold.
+3. End the initial assessment. Choose **Check understanding again** or say “Test slow start again for one minute.” Review the concepts, duration and previous participation. Confirm to create the follow-up lobby. Students can opt in from their original browser tabs using the same credentials and language preferences.
+4. Start the follow-up explicitly. Returning students receive different approved questions, prioritizing selected concepts where they were previously classified. The report compares the same participant and concept in both rounds for classified outcomes only. It shows both rates, percentage-point change, all four transitions and separate participation and exclusion counts. The report is provisional until the round ends. Prior results remain available under **Initial assessment map**.
+
+The full workflow also works with manual controls and **Use text instead** in keyless mode. Results describe immediate matched responses. Small samples are labelled and participant identities, individual transitions and transcripts stay out of the report.
 
 ## Run the checks
 

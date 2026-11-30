@@ -5,8 +5,11 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.sessions import OptionalBearer, Service
 from app.domain.errors import DomainError
-from app.schemas.intent import IntentRequest, TeacherIntent
-from app.services.intent import INSTRUCTIONS, approved_context, basic_intent, validate_intent
+from app.schemas.intent import IntentRequest, TeacherIntent, pending
+from app.schemas.topics import TopicPack
+from app.services.dashboard import recommendations
+from app.services.investigation import read_investigation
+from app.services.intent import INSTRUCTIONS, SESSION_INSTRUCTIONS, approved_context, basic_intent, validate_intent
 from app.services.sessions import invalid_capability
 
 
@@ -19,11 +22,12 @@ async def teacher_intent(
 ) -> TeacherIntent:
     status = None
     focus = None
+    kind = None
     packs = request.app.state.topic_packs
     if body.code is not None:
         if credentials is None:
             raise invalid_capability()
-        status, focus, pack = await run_in_threadpool(sessions.teacher_intent_context, body.code, credentials.credentials)
+        status, focus, pack, kind = await run_in_threadpool(sessions.teacher_intent_context, body.code, credentials.credentials)
         packs = {pack.id: pack}
     elif request.headers.get("Authorization") is not None:
         raise invalid_capability()
@@ -49,12 +53,32 @@ async def teacher_intent(
             voice.budget.reserve()
             try:
                 async with asyncio.timeout(voice.timeout(None)):
-                    result = await reasoner.extract(TeacherIntent, INSTRUCTIONS, approved_context(safe_context, packs, status))
+                    result = await reasoner.extract(
+                        TeacherIntent, SESSION_INSTRUCTIONS if body.code else INSTRUCTIONS,
+                        approved_context(safe_context, packs, status, kind), concise=body.code is not None,
+                    )
             except DomainError as error:
                 voice.budget.apply_provider_backoff(error)
                 raise
             except TimeoutError as error:
                 raise DomainError(504, "REASONING_TIMEOUT", "Command interpretation timed out. Retry or use basic commands.") from error
         if body.code is not None and credentials is not None:
-            status, focus, _ = await run_in_threadpool(sessions.teacher_intent_context, body.code, credentials.credentials)
-    return validate_intent(result, draft, packs, status, focus)
+            status, focus, _, kind = await run_in_threadpool(sessions.teacher_intent_context, body.code, credentials.credentials)
+    proposal = validate_intent(result, draft, packs, status, focus, kind)
+    if body.code is not None and credentials is not None and (
+        proposal.action == "START_REASSESSMENT" and not proposal.concept_ids
+    ):
+        has_target = await run_in_threadpool(has_reassessment_target, sessions, body.code, credentials.credentials)
+        if not has_target:
+            return pending("CLARIFY", "Name an approved concept for the follow-up check.")
+    return proposal
+
+
+def has_reassessment_target(sessions, code, token) -> bool:
+    with sessions.teacher_round_scope(code, None, token, resolve_deadline=False) as (db, room, round_, _):
+        if round_.kind != "INITIAL":
+            return False
+        pack = TopicPack.model_validate(room.pack_snapshot)
+        eligible = {q.concept_id for q in pack.questions if q.kind == "REASSESS"}
+        ranked = recommendations(pack, read_investigation(db, round_, pack))
+        return any(eligible.intersection(item.reassessment_concept_ids) for item in ranked)

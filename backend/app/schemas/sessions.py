@@ -84,10 +84,52 @@ class RoundState(StudentRoundState):
     expected_size: ExpectedSize | None
 
 
+Threshold = Literal[4, 8, 16, 32]
+
+
+class SimulationConfig(BaseModel):
+    threshold: Threshold
+    show_misconception: bool
+
+
+class SimulationPatch(SessionInput):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    threshold: Threshold | None = None
+    show_misconception: bool | None = None
+
+    @model_validator(mode="after")
+    def require_update(self) -> Self:
+        if not self.model_fields_set or any(getattr(self, key) is None for key in self.model_fields_set):
+            raise ValueError("Supply a threshold or visibility value.")
+        return self
+
+    @field_validator("threshold", mode="before")
+    @classmethod
+    def require_integer(cls, value):
+        if type(value) is not int:
+            raise ValueError("Threshold must be an integer.")
+        return value
+
+
+class ReassessmentRequest(SessionInput):
+    operation_id: UUID
+    concept_ids: list[TopicId] = Field(min_length=1, max_length=50)
+    duration_seconds: Duration
+
+    @model_validator(mode="after")
+    def unique_concepts(self) -> Self:
+        if len(set(self.concept_ids)) != len(self.concept_ids):
+            raise ValueError("Reassessment concepts must be unique.")
+        return self
+
+
 class TeacherSession(BaseModel):
     code: SessionCode
     round_state: RoundState
     approved_graph: ApprovedGraph
+    simulation: SimulationConfig | None = None
+    parent_round_id: UUID | None = None
 
 
 class JoinedSession(BaseModel):
@@ -96,5 +138,6 @@ class JoinedSession(BaseModel):
 
 
 class StudentSession(JoinedSession):
+    is_round_member: bool
     language: Language
     topic_title: str

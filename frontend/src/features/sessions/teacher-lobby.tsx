@@ -5,7 +5,11 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { SpeechOutput } from "@/features/voice/speech-output";
 import { dashboardApi, type InterventionPlan } from "@/lib/api/dashboard";
-import type { ApprovedGraph } from "@/lib/api/sessions";
+import type { SimulationConfig } from "@/lib/api/sessions";
+import type { TeacherIntent } from "@/lib/api/intent";
+import { ReassessmentReport } from "./reassessment-report";
+import { TcpSimulation } from "./tcp-simulation";
+import { isMisconceptionModel } from "./tcp-curves";
 import { ClassroomDashboard } from "./classroom-dashboard";
 import { ApiError } from "@/lib/api/client";
 import { sessionCode, sessionsApi } from "@/lib/api/sessions";
@@ -69,18 +73,18 @@ function Invitation({ code }: { code: string }) {
 
 export function TeacherLobby({ code }: { code: string }) {
   const token = useStoredToken("teacher", code);
-  const cached = useRef<{ code: string; token: string; round: string; graph: ApprovedGraph } | null>(null);
+  const [historical, setHistorical] = useState(false);
   const request = useCallback(async (signal: AbortSignal) => {
-    let current = cached.current;
-    if (!current || current.code !== code || current.token !== token) {
-      const server = await sessionsApi.teacher(code, token!, signal);
-      current = { code, token: token!, round: server.round_state.round_id, graph: server.approved_graph };
-      if (!signal.aborted) cached.current = current;
-    }
-    const dashboard = await dashboardApi.get(code, current.round, token!, signal);
-    return { round_state: dashboard.state, approved_graph: current.graph, dashboard };
-  }, [code, token]);
-  const { sample, error, refresh } = useSessionPoll(token && sessionCode.test(code) ? request : null, true);
+    const server = await sessionsApi.teacher(code, token!, signal);
+    const current = server.round_state.round_id;
+    const selected = historical && server.parent_round_id ? server.parent_round_id : current;
+    const [dashboard, comparison] = await Promise.all([
+      dashboardApi.get(code, selected, token!, signal),
+      server.parent_round_id && selected === current ? dashboardApi.comparison(code, current, token!, signal) : null,
+    ]);
+    return { ...server, round_state: selected === current ? dashboard.state : server.round_state, dashboard, comparison };
+  }, [code, token, historical]);
+  const { sample, error, refresh } = useSessionPoll(token && sessionCode.test(code) ? request : null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const acting = useRef(false);
@@ -94,6 +98,13 @@ export function TeacherLobby({ code }: { code: string }) {
   const [planError, setPlanError] = useState<unknown>(null);
   const [planBusy, setPlanBusy] = useState(false);
   const planning = useRef(false);
+  const [simulationOpen, setSimulationOpen] = useState(false);
+  const [simulationProposal, setSimulationProposal] = useState<Partial<SimulationConfig> | null>(null);
+  const [acknowledgement, setAcknowledgement] = useState("");
+  const [reassessment, setReassessment] = useState<{ ids: string[]; duration: number } | null>(null);
+  const operation = useRef<{ key: string; id: string } | null>(null);
+  const map = useRef<HTMLDivElement>(null);
+  const simulationPanel = useRef<HTMLDivElement>(null);
 
   if (!sessionCode.test(code)) {
     return <Workspace title="Invalid session code"><p>Use the eight-character code or link from the teacher workspace.</p></Workspace>;
@@ -111,6 +122,74 @@ export function TeacherLobby({ code }: { code: string }) {
   }
 
   const state = sample?.data.round_state;
+  const displayed = sample?.data.dashboard;
+  const config = sample?.data.simulation;
+  const reviewingHistory = Boolean(state && displayed && state.round_id !== displayed.state.round_id);
+
+  function openSimulation(concept?: string) {
+    if (concept) setFocus(concept);
+    setSimulationOpen(true);
+    requestAnimationFrame(() => simulationPanel.current?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function previewReassessment(intent?: TeacherIntent) {
+    if (!state || state.kind !== "INITIAL" || state.status !== "COMPLETE" || !displayed) return;
+    const recommendations = displayed.recommendations.flatMap((item) => item.reassessment_concept_ids);
+    const selected = recommendations.includes(focus) ? focus : recommendations[0];
+    setReassessment((previous) => ({
+      ids: intent?.concept_ids.length ? intent.concept_ids : previous?.ids ?? (selected ? [selected] : []),
+      duration: intent?.duration_seconds ?? previous?.duration ?? 60,
+    }));
+  }
+
+  async function updateSimulation() {
+    if (!token || !simulationProposal || acting.current || interpreting) return;
+    acting.current = true;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const result = await sessionsApi.simulation(code, token, simulationProposal);
+      setSimulationProposal(null);
+      setAcknowledgement(`Threshold ${result.threshold} segments. Incorrect curve ${result.show_misconception ? "visible" : "hidden"}.`);
+      refresh();
+    } catch (reason) {
+      setActionError(reason);
+    } finally {
+      acting.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function createReassessment() {
+    if (!token || !state || !reassessment?.ids.length || acting.current || interpreting) return;
+    const concept_ids = [...reassessment.ids].sort();
+    const duration_seconds = reassessment.duration;
+    const key = JSON.stringify({ round: state.round_id, concept_ids, duration_seconds });
+    if (operation.current?.key !== key) operation.current = { key, id: crypto.randomUUID() };
+    acting.current = true;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await sessionsApi.reassess(code, state.round_id, token, {
+        concept_ids, duration_seconds, operation_id: operation.current.id,
+      });
+      setReassessment(null);
+      setHistorical(false);
+      setStartProposal(false);
+      setPlan(null);
+      setSimulationOpen(false);
+      setSimulationProposal(null);
+      setAcknowledgement("");
+      setFocus("");
+      refresh();
+    } catch (reason) {
+      setActionError(reason);
+    } finally {
+      acting.current = false;
+      setBusy(false);
+    }
+  }
+
   const terminal = error instanceof ApiError && [401, 403, 404, 410].includes(error.status);
 
   async function act(action: "start" | "end" | "delete") {
@@ -138,12 +217,12 @@ export function TeacherLobby({ code }: { code: string }) {
   }
 
   async function requestPlan(budget: number, concept?: string) {
-    if (!state || !token || planning.current) return;
+    if (!displayed || !token || planning.current) return;
     planning.current = true;
     setPlanBusy(true);
     setPlanError(null);
     try {
-      setPlan(await dashboardApi.plan(code, state.round_id, token, budget, concept));
+      setPlan(await dashboardApi.plan(code, displayed.state.round_id, token, budget, concept));
       if (concept) setFocus(concept);
       refresh();
     } catch (reason) {
@@ -169,6 +248,7 @@ export function TeacherLobby({ code }: { code: string }) {
             </p>
             <p data-testid="participant-count">Participants joined <strong>{state.joined_count}</strong></p>
             {state.expected_size !== null && <p>Expected classroom size {state.expected_size}</p>}
+            {state.kind === "REASSESS" && <p>Follow-up assessment · Round {state.number}</p>}
             <p>Assessment duration {state.duration_seconds} seconds</p>
             {state.status === "ACTIVE" && sample.timing && <Countdown timing={sample.timing} />}
             <SessionError error={actionError} />
@@ -192,14 +272,81 @@ export function TeacherLobby({ code }: { code: string }) {
             )}
           </section>
           {state.status !== "COMPLETE" && <Invitation code={code} />}
-          <ClassroomDashboard graph={sample.data.approved_graph} data={sample.data.dashboard}
-            focus={focus} onFocus={setFocus} />
+          {sample.data.parent_round_id && (
+            <nav aria-label="Assessment round history" className="flex flex-wrap gap-2">
+              <button className={secondary} type="button" aria-pressed={!reviewingHistory} disabled={planBusy}
+                onClick={() => { setHistorical(false); setPlan(null); setFocus(""); }}>Follow-up assessment map</button>
+              <button className={secondary} type="button" aria-pressed={reviewingHistory} disabled={planBusy}
+                onClick={() => { setHistorical(true); setPlan(null); setFocus(""); }}>Initial assessment map</button>
+            </nav>
+          )}
+          <div ref={map}>
+            <ClassroomDashboard graph={sample.data.approved_graph} data={sample.data.dashboard}
+              focus={focus} onFocus={setFocus} />
+          </div>
+          {sample.data.comparison && <ReassessmentReport result={sample.data.comparison} graph={sample.data.approved_graph} />}
+          {state.kind === "INITIAL" && state.status === "COMPLETE" && (
+            <section className={`${card} space-y-3`}>
+              <h2 className="text-xl font-semibold">Follow-up check</h2>
+              {!reassessment ? <button className={secondary} type="button" onClick={() => previewReassessment()}>
+                Check understanding again
+              </button> : (
+                <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void createReassessment(); }}>
+                  <p>{sample.data.approved_graph.title}. New approved questions will test the selected concepts.</p>
+                  <p>{state.joined_count} joined the initial round and can choose to return.</p>
+                  <fieldset className="space-y-2">
+                    <legend className="font-semibold">Focus concepts</legend>
+                    {sample.data.dashboard.concepts.map((concept) => {
+                      const clusters = sample.data.dashboard.clusters.filter((item) => item.concept_id === concept.concept_id);
+                      const recommended = sample.data.dashboard.recommendations[0]?.reassessment_concept_ids.includes(concept.concept_id);
+                      return <label key={concept.concept_id} className="flex items-start gap-2">
+                        <input type="checkbox" checked={reassessment.ids.includes(concept.concept_id)}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setReassessment((previous) => previous && ({ ...previous, ids: checked
+                              ? [...previous.ids, concept.concept_id] : previous.ids.filter((id) => id !== concept.concept_id) }));
+                          }} />
+                        <span>{concept.label}{recommended ? " · Recommended" : ""}
+                          {clusters.map((cluster) => <small className="block" key={cluster.misconception_id}>
+                            {cluster.description} · {cluster.count} participants
+                          </small>)}
+                        </span>
+                      </label>;
+                    })}
+                  </fieldset>
+                  {!reassessment.ids.length && <p>Choose a concept for the follow-up check.</p>}
+                  <label>Follow-up duration (seconds)
+                    <input className={field} type="number" required min={30} max={300} value={reassessment.duration || ""}
+                      onChange={(event) => {
+                        const duration = Number(event.target.value);
+                        setReassessment((previous) => previous && ({ ...previous, duration }));
+                      }} />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button className={primary} disabled={busy || interpreting || !reassessment.ids.length} type="submit">Confirm and create follow-up lobby</button>
+                    <button className={secondary} type="button" disabled={busy} onClick={() => setReassessment(null)}>Cancel</button>
+                  </div>
+                  <SessionError error={actionError} />
+                </form>
+              )}
+            </section>
+          )}
           <section className={`${card} space-y-3`}>
               <h2 className="text-xl font-semibold">Teaching support</h2>
               <TeacherCommand scope={{ purpose: "TEACHER_DRAFT", language: "en", code, token, round_id: state.round_id }}
                 disabled={busy} onBusy={setInterpreting}
                 onIntent={async (intent) => {
                   setStartProposal(intent?.action === "START_ROUND");
+                  setSimulationProposal(null);
+                  if (intent?.action === "OPEN_SIMULATION" && config) openSimulation(intent.concept_ids[0]);
+                  if (intent?.action === "UPDATE_SIMULATION" && config) {
+                    openSimulation();
+                    setSimulationProposal({
+                      ...(intent.threshold !== null ? { threshold: intent.threshold } : {}),
+                      ...(intent.show_misconception !== null ? { show_misconception: intent.show_misconception } : {}),
+                    });
+                  }
+                  if (intent?.action === "START_REASSESSMENT") previewReassessment(intent);
                   if (intent?.action === "REQUEST_INTERVENTION" && intent.minutes) {
                     setMinutes(intent.minutes);
                     await requestPlan(intent.minutes, intent.concept_ids[0]);
@@ -214,6 +361,7 @@ export function TeacherLobby({ code }: { code: string }) {
                     onClick={() => setStartProposal(false)}>Dismiss</button>
                 </div>
               )}
+              {config && <button type="button" className={secondary} onClick={() => openSimulation()}>Open TCP simulation</button>}
               <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
                 event.preventDefault();
                 void requestPlan(minutes);
@@ -238,6 +386,10 @@ export function TeacherLobby({ code }: { code: string }) {
                       <h4 className="font-semibold">{item.estimated_minutes} min · {item.explanation}</h4>
                       <p>{item.affected_count} participants with this finding · {item.downstream_count} downstream concepts
                         {item.affected_count < 3 ? " · Limited evidence" : ""}</p>
+                      {config && sample.data.dashboard.clusters.some((cluster) => item.concept_ids.includes(cluster.concept_id)
+                        && isMisconceptionModel(cluster.misconception_id)) && (
+                        <button type="button" className={secondary} onClick={() => openSimulation(item.concept_ids[0])}>Demonstrate this finding</button>
+                      )}
                       {item.analogy && <p>{item.analogy}</p>}
                       <ul className="list-disc pl-5">{item.steps.map((step) => <li key={step}>{step}</li>)}</ul>
                       {item.demonstration && !item.steps.includes(item.demonstration) && <p>Demonstration · {item.demonstration}</p>}
@@ -247,6 +399,25 @@ export function TeacherLobby({ code }: { code: string }) {
                 </div>
               )}
             </section>
+          {simulationOpen && config && (
+            <div ref={simulationPanel} className="min-w-0 space-y-3">
+              <TcpSimulation config={config} dashboard={sample.data.dashboard} focus={focus}
+                disabled={busy || interpreting} onUpdate={(patch) => { setAcknowledgement(""); setSimulationProposal(patch); }}
+                onClose={() => { setSimulationOpen(false); setSimulationProposal(null); map.current?.scrollIntoView({ block: "start" }); }} />
+              {simulationProposal && (
+                <section className={`${card} space-y-2`}>
+                  <p>Apply threshold {simulationProposal.threshold ?? config.threshold} segments with the incorrect curve
+                    {" "}{(simulationProposal.show_misconception ?? config.show_misconception) ? "visible" : "hidden"}?</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={primary} disabled={busy || interpreting} onClick={() => void updateSimulation()}>Confirm simulation changes</button>
+                    <button type="button" className={secondary} disabled={busy} onClick={() => setSimulationProposal(null)}>Dismiss simulation changes</button>
+                  </div>
+                  <SessionError error={actionError} />
+                </section>
+              )}
+              {acknowledgement && <p role="status">{acknowledgement}</p>}
+            </div>
+          )}
         </>
       )}
     </Workspace>

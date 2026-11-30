@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint, text, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,6 +15,7 @@ class ClassroomSession(Base):
             ["current_round_id", "id"], ["rounds.id", "rounds.session_id"],
             name="fk_sessions_current_round", use_alter=True, deferrable=True, initially="DEFERRED",
         ),
+        CheckConstraint("simulation_threshold IN (4, 8, 16, 32)", name="ck_sessions_simulation_threshold"),
         CheckConstraint("code ~ '^[A-Z0-9]{8}$'", name="ck_sessions_code"),
     )
 
@@ -24,6 +25,8 @@ class ClassroomSession(Base):
     pack_snapshot: Mapped[dict] = mapped_column(JSONB)
     objective_ids: Mapped[list[str]] = mapped_column(JSONB)
     current_round_id: Mapped[UUID | None]
+    simulation_threshold: Mapped[int] = mapped_column(server_default="16")
+    simulation_show_misconception: Mapped[bool] = mapped_column(server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
@@ -57,6 +60,7 @@ class Round(Base):
     number: Mapped[int]
     kind: Mapped[str] = mapped_column(String(12))
     parent_round_id: Mapped[UUID | None]
+    operation_id: Mapped[UUID | None]
     focus_concept_ids: Mapped[list[str]] = mapped_column(JSONB)
     duration_seconds: Mapped[int]
     expected_size: Mapped[int | None]

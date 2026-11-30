@@ -4,10 +4,11 @@ import { useCallback, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { StudentConversation } from "./student-conversation";
+import { classroomConversation } from "@/lib/api/conversation";
 import { ApiError } from "@/lib/api/client";
 import { languages, sessionCode, sessionsApi, type Language } from "@/lib/api/sessions";
 import { makeToken, rememberToken, storedToken, useStoredToken } from "./browser-session";
-import { card, Countdown, field, primary, SessionError, Workspace } from "./ui";
+import { card, Countdown, field, primary, secondary, SessionError, Workspace } from "./ui";
 import { useSessionPoll } from "./use-session-poll";
 
 export function JoinByCode() {
@@ -46,6 +47,7 @@ export function StudentEntry({ code }: { code: string }) {
   const token = tokenOverride === undefined ? stored : tokenOverride;
   const [language, setLanguage] = useState<Language>("en");
   const [consent, setConsent] = useState(false);
+  const [dismissedRound, setDismissedRound] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [joinError, setJoinError] = useState<unknown>(null);
   const request = useCallback((signal: AbortSignal) => sessionsApi.student(code, token!, signal), [code, token]);
@@ -88,6 +90,20 @@ export function StudentEntry({ code }: { code: string }) {
   const joined = sample && state && token && !unknownCredential && !terminal;
   const checking = token && !sample && !error;
 
+  async function optIn() {
+    if (!state || !token || busy) return;
+    setBusy(true);
+    setJoinError(null);
+    try {
+      await classroomConversation(code, state.round_id, token).next(AbortSignal.timeout(10_000));
+      refresh();
+    } catch (reason) {
+      setJoinError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Workspace title="Student session">
       <p>Session code <strong className="font-mono">{code}</strong></p>
@@ -98,8 +114,18 @@ export function StudentEntry({ code }: { code: string }) {
       {joined && (
         <section className={`${card} space-y-3`}>
           <h2 className="font-semibold">{sample.data.topic_title}</h2>
-          {state.status === "LOBBY" && <p role="status">Waiting for your teacher to start the assessment.</p>}
-          {state.status === "ACTIVE" && (
+          {state.kind === "REASSESS" && !sample.data.is_round_member && state.status !== "COMPLETE" && (
+            dismissedRound === state.round_id ? <p role="status">You skipped the optional follow-up check.</p> : (
+              <div className="space-y-2">
+                <p>Your teacher is offering an optional follow-up check with new questions.</p>
+                <button type="button" className={primary} disabled={busy} onClick={() => void optIn()}>Join follow-up check</button>
+                <button type="button" className={secondary} disabled={busy} onClick={() => setDismissedRound(state.round_id)}>Skip follow-up check</button>
+                <SessionError error={joinError} />
+              </div>
+            )
+          )}
+          {sample.data.is_round_member && state.status === "LOBBY" && <p role="status">Waiting for your teacher to start the assessment.</p>}
+          {sample.data.is_round_member && state.status === "ACTIVE" && (
             <>
               <p role="status">Assessment in progress.</p>
               {sample.timing && <>
@@ -112,7 +138,10 @@ export function StudentEntry({ code }: { code: string }) {
 
             </>
           )}
-          {state.status === "COMPLETE" && <p role="status">The assessment has ended.</p>}
+          {state.status === "COMPLETE" && <>
+            <p role="status">The assessment has ended.</p>
+            {state.kind === "INITIAL" && <p>Your understanding check is complete. Your teacher may start a follow-up check.</p>}
+          </>}
           <p className="text-sm text-slate-600">Language preference {languages[sample.data.language]}</p>
         </section>
       )}
