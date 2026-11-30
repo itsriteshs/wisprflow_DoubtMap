@@ -6,6 +6,7 @@ from sqlalchemy import select
 from app.domain.errors import DomainError
 from app.models.diagnostic import Assignment, Diagnosis
 from app.models.sessions import Round, RoundMember
+from app.repositories.diagnostic import finalizing
 from app.schemas.reassessment import Comparison, ConceptComparison, Participation, Transitions
 
 
@@ -48,13 +49,15 @@ def comparison_view(db, reassess):
     rows = db.execute(select(Assignment.round_id, Assignment.concept_id, Assignment.participant_id, Diagnosis.outcome)
                       .join(Diagnosis, Diagnosis.assignment_id == Assignment.id)
                       .where(Assignment.round_id.in_(rounds), Assignment.finished_at.is_not(None),
+                             Diagnosis.method != "UNAVAILABLE",
                              Assignment.concept_id.in_(reassess.focus_concept_ids)))
     for round_id, concept, person, outcome in rows:
         outcomes[round_id, concept][person] = outcome
 
     before, after = (members[round_id] for round_id in rounds)
     return Comparison(
-        initial_round_id=parent.id, reassessment_round_id=reassess.id, finalized=reassess.status == "COMPLETE",
+        initial_round_id=parent.id, reassessment_round_id=reassess.id,
+        finalized=reassess.status == "COMPLETE" and not finalizing(db, reassess.id),
         participation=Participation(initial_joined=len(before), reassessment_joined=len(after),
                                     returning_joined=len(before & after), new_joined=len(after - before)),
         comparison=[compare_concept(concept, outcomes[parent.id, concept], outcomes[reassess.id, concept])

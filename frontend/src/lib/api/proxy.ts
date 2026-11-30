@@ -54,7 +54,8 @@ async function readBody(request: Request): Promise<ArrayBuffer | undefined> {
 }
 
 function isInferencePath(path: string): boolean {
-  return path === "/api/v1/voice/transcribe" || path === "/api/v1/teacher/intent"
+  return path === "/api/v1/voice/transcribe" || path === "/api/v1/teacher/intent" || path === "/api/v1/teacher/generated-drafts"
+    || /^\/api\/v1\/sessions\/[^/]+\/rounds\/[^/]+\/intervention\/synthesis$/.test(path)
     || /^\/api\/v1\/sessions\/[^/]+\/rounds\/[^/]+\/assignments\/[^/]+\/answer$/.test(path);
 }
 
@@ -96,7 +97,7 @@ export async function proxyApi(request: Request): Promise<Response> {
 
     const response = await fetch(upstream, {
       method: request.method,
-      headers: selectHeaders(request.headers, inference ? [...requestHeaders, "origin", "x-voice-invite"] : requestHeaders),
+      headers: selectHeaders(request.headers, inference ? [...requestHeaders, "origin", "x-voice-invite", "prefer"] : requestHeaders),
       body,
       cache: "no-store",
       redirect: "manual",

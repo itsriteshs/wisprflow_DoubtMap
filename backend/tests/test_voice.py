@@ -1,7 +1,10 @@
 import asyncio
+from array import array
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from math import pi, sin
+from random import Random
 from secrets import token_urlsafe
 from threading import Event
 from uuid import uuid4
@@ -62,13 +65,20 @@ def setup(client):
     return client, app.state.voice_service, provider, {"Origin": "http://localhost:3000", "X-Voice-Invite": invite}
 
 
-def wav(seconds=0.25):
+def samples(rate, count, amplitude=4000):
+    return array("h", (
+        int(amplitude * sin(2 * pi * 220 * index / rate)) if (index // (rate // 20)) % 3 else 0
+        for index in range(count)
+    )).tobytes()
+
+
+def wav(seconds=0.25, amplitude=4000, signal=None):
     buffer = BytesIO()
     with wave.open(buffer, "wb") as audio:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(16000)
-        audio.writeframes(b"\0\0" * int(16000 * seconds))
+        audio.writeframes(samples(16_000, int(16_000 * seconds), amplitude) if signal is None else signal)
     return buffer.getvalue()
 
 
@@ -77,10 +87,10 @@ def encoded_audio(container_name, codec, options=None):
     with av.open(buffer, "w", format=container_name, options=options or {}) as container:
         stream = container.add_stream(codec, rate=48_000)
         stream.layout = "mono"
-        for _ in range(3):
+        for segment in range(6):
             frame = av.AudioFrame(format="s16", layout="mono", samples=4800)
             frame.sample_rate = 48_000
-            frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+            frame.planes[0].update(samples(48_000, 4800) if segment >= 2 else bytes(frame.planes[0].buffer_size))
             for packet in stream.encode(frame):
                 container.mux(packet)
         for packet in stream.encode(None):
@@ -96,6 +106,21 @@ def upload(client, headers, *, audio=None, mime="audio/wav", auth=None, **fields
         files={"audio": ("client-name-is-ignored.data", wav() if audio is None else audio, mime)},
         data={"purpose": "TEACHER_DRAFT", **fields},
     )
+
+
+@pytest.mark.parametrize(("clip", "code"), [
+    (wav(seconds=0.1), "AUDIO_TOO_SHORT"),
+    (wav(amplitude=0), "AUDIO_NO_CLEAR_SPEECH"),
+    (wav(amplitude=40), "AUDIO_NO_CLEAR_SPEECH"),
+    (wav(signal=array("h", [32767, -32767] * 3200).tobytes()), "AUDIO_CLIPPED"),
+    (wav(signal=Random(127).randbytes(12_800)), "AUDIO_NO_CLEAR_SPEECH"),
+])
+def test_low_quality_audio_is_rejected_without_provider_calls(setup, clip, code):
+    client, _, provider, headers = setup
+    response = upload(client, headers, audio=clip)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == code
+    assert provider.calls == []
 
 
 def test_upload_validates_and_closes_in_memory(setup, monkeypatch, caplog):
@@ -116,7 +141,7 @@ def test_upload_validates_and_closes_in_memory(setup, monkeypatch, caplog):
         "uncertainty_flags": [], "requires_confirmation": True,
     }
     assert provider.calls[0][0:2] == ("audio/wav", None)
-    assert "cwnd" in provider.calls[0][2] and "ssthresh" in provider.calls[0][2]
+    assert provider.calls[0][2] == ""
     assert service.verified
     assert client.get("/api/v1/capabilities").json()["stt_verified"] is True
     bad = upload(client, headers, purpose="OTHER")

@@ -12,7 +12,9 @@ For edits, emit only explicitly requested fields. If the teacher changes only th
 and empty concept_ids even when a topic and objectives are present in the context.
 concept_ids, when nonempty, are the full resulting selection.
 Infer the topic only from a named topic or unambiguous approved concepts. Never invent objectives.
-Duration is in seconds, and must be explicitly requested to appear in the output.
+Duration is in seconds, and must be explicitly requested to appear in the output. Set expected_size
+only when the teacher explicitly requests a classroom size. Add/remove commands use the current
+concept_ids and emit the full proposed selection, preserving every other setting.
 Teachers may first describe the lesson and then ask for a check. Extract both the named topic and
 the explicitly requested objectives from that instruction. A named Newton law refers to the
 newton_laws_of_motion topic when that topic is in the catalog.
@@ -20,7 +22,7 @@ Example: "I've finished teaching Newton's first law. Check inertia and net force
 => CREATE_DRAFT, topic_id newton_laws_of_motion, concept_ids ["inertia","net_force"], duration_seconds 120.
 A confirmation such as 'Yes, start' in draft context means CONFIRM_DRAFT, which proposes creating a lobby.
 Return CLARIFY for ambiguity or invalid duration, UNSUPPORTED for out-of-scope requests.
-For CONFIRM_DRAFT, CLARIFY or UNSUPPORTED use null topic_id and duration_seconds and empty concept_ids.
+For CONFIRM_DRAFT, CLARIFY or UNSUPPORTED use null topic_id, duration_seconds and expected_size and empty concept_ids.
 Use null minutes, threshold and show_misconception. Use a short message without echoing the transcript."""
 
 
@@ -40,7 +42,7 @@ Use exactly one action from this list, and choose based on what the teacher asks
 - REQUEST_INTERVENTION: ask what to reteach, request a teaching plan or review a named concept.
 - CLARIFY: ambiguous, invalid, or a supported action requested in the wrong stage.
 - UNSUPPORTED: unrelated to these classroom commands.
-For all actions, topic_id is null. Use concept_ids only for an explicitly named focus in START_REASSESSMENT
+For all actions, topic_id and expected_size are null. Use concept_ids only for an explicitly named focus in START_REASSESSMENT
 or REQUEST_INTERVENTION, using the catalog IDs. OPEN_SIMULATION also allows a single explicit slow_start or threshold focus. Recognize "slow start" as slow_start and "slow-start threshold" as threshold.
 A duration in START_REASSESSMENT is seconds (30 to 300). Only REQUEST_INTERVENTION uses minutes (1 to 15).
 Only UPDATE_SIMULATION uses threshold and show_misconception. Unspecified numeric or boolean fields are null.
@@ -49,12 +51,20 @@ If no concept was named, return an empty concept_ids list. Use a short message. 
 
 WORDS = dict(zip("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split(), range(1, 16)))
 DURATION = re.compile(r"(-?\d+(?:\.\d+)?|[a-z]+) +(minutes?|seconds?)")
+CLASS_SIZE = re.compile(r"(?:^| )for (-?\d{1,6}|[a-z]+) (?:students?|participants?)$")
 DRAFT_CONFIRM = {"yes start", "yes", "confirm", "confirm draft", "create lobby", "create the lobby"}
 ROUND_START = {"begin the assessment", "begin assessment", "start the assessment", "start assessment", "start the round"}
 
 
 def normalize(text: str) -> str:
     return " ".join(re.sub(r"[^\w.\-]+", " ", text.casefold()).strip(" .").split())
+
+
+def concept_aliases(pack: TopicPack) -> dict[str, str]:
+    aliases = {normalize(c.label.replace("-", " ")): c.id for c in pack.concepts}
+    if pack.id == "tcp_congestion_control":
+        aliases.update({"cwnd": "cwnd", "ssthresh": "threshold", "threshold": "threshold"})
+    return aliases
 
 
 def basic_intent(request: IntentRequest, packs: dict[str, TopicPack]) -> TeacherIntent:
@@ -67,6 +77,32 @@ def basic_intent(request: IntentRequest, packs: dict[str, TopicPack]) -> Teacher
             return pending("START_ROUND", "Confirm to start the assessment timer.")
         if not request.code:
             return pending("CONFIRM_DRAFT", "Confirm to create the classroom lobby.")
+    expected_size = None
+    size_match = None if request.code else CLASS_SIZE.search(phrase)
+    if size_match:
+        raw_size = size_match[1]
+        expected_size = int(raw_size) if raw_size.lstrip("-").isdigit() else WORDS.get(raw_size)
+        if expected_size is None or not 1 <= expected_size <= 1000:
+            return pending("CLARIFY", "Enter an expected classroom size from 1 to 1000.")
+        phrase = phrase[:size_match.start()]
+    if not request.code:
+        draft = request.draft
+        edit = re.fullmatch(r"(add|remove) (?:the )?(.+)", phrase)
+        if edit:
+            pack = packs.get(draft.topic_id) if draft else None
+            concept = concept_aliases(pack).get(edit[2].replace("-", " ")) if pack else None
+            if concept is None:
+                return pending("CLARIFY", "Choose an objective from the selected topic.")
+            ids = list(draft.concept_ids)
+            if edit[1] == "add" and concept not in ids:
+                ids.append(concept)
+            elif edit[1] == "remove" and concept in ids:
+                ids.remove(concept)
+            if not ids:
+                return pending("CLARIFY", "Keep at least one objective in the draft.")
+            return pending("MODIFY_DRAFT", "Review the updated objectives.", concept_ids=ids, expected_size=expected_size)
+        if expected_size is not None and phrase in {"", "make it", "prepare it"}:
+            return pending("MODIFY_DRAFT", "Review the updated classroom size.", expected_size=expected_size)
     duration_matches = list(DURATION.finditer(re.sub(r"(?<=[a-z0-9])-minute\b", " minute", phrase)))
     duration = None
     if duration_matches:
@@ -81,7 +117,7 @@ def basic_intent(request: IntentRequest, packs: dict[str, TopicPack]) -> Teacher
             match = duration_matches[0]
             prefix = phrase[:match.start()].strip()
             if match.end() == len(phrase) and re.fullmatch(r"make it|(?:set|change) (?:the )?duration to", prefix):
-                return pending("MODIFY_DRAFT", "Review the updated duration.", duration_seconds=duration)
+                return pending("MODIFY_DRAFT", "Review the updated duration.", duration_seconds=duration, expected_size=expected_size)
         return pending("CLARIFY", "Specify one duration in seconds or minutes.")
 
     if request.code:
@@ -125,7 +161,7 @@ def basic_intent(request: IntentRequest, packs: dict[str, TopicPack]) -> Teacher
             if len(matches) != 1:
                 return pending("CLARIFY", "Choose an approved concept in this assessment.")
             return pending("REQUEST_INTERVENTION", "Review the teaching plan.", concept_ids=matches)
-        if re.search(r"what should i (?:explain again|revisit first)|what are the main misconceptions|teaching plan", phrase):
+        if re.search(r"what should i (?:explain|revisit)(?: again| first)?|what (?:are the main misconceptions|did they get wrong)|teaching plan", phrase):
             if duration is not None and duration % 60:
                 return pending("CLARIFY", "Choose a whole number of teaching minutes from 1 to 15.")
             return pending("REQUEST_INTERVENTION", "Review the teaching plan.",
@@ -139,17 +175,17 @@ def basic_intent(request: IntentRequest, packs: dict[str, TopicPack]) -> Teacher
         subject = re.sub(r" for " + re.escape(duration_matches[0][0]) + "$", "", subject)
     labels = subject.split(" and ")
     for pack in packs.values():
-        aliases = {normalize(c.label.replace("-", " ")): c.id for c in pack.concepts}
-        if pack.id == "tcp_congestion_control":
-            aliases.update({"cwnd": "cwnd", "ssthresh": "threshold", "threshold": "threshold"})
+        aliases = concept_aliases(pack)
         topic_name = normalize(pack.title)
         if subject in {topic_name, "tcp" if pack.id == "tcp_congestion_control" else topic_name}:
-            return pending("CREATE_DRAFT", "Choose the learning objectives.", topic_id=pack.id, duration_seconds=duration)
+            return pending("CREATE_DRAFT", "Choose the learning objectives.", topic_id=pack.id,
+                           duration_seconds=duration, expected_size=expected_size)
         objectives = [aliases.get(label.replace("-", " ")) for label in labels]
         if all(objectives):
             return pending(
                 "CREATE_DRAFT", "Review the assessment draft.", topic_id=pack.id,
-                concept_ids=[value for value in objectives if value is not None], duration_seconds=duration,
+                concept_ids=[value for value in objectives if value is not None],
+                duration_seconds=duration, expected_size=expected_size,
             )
     return pending("CLARIFY", "Choose an approved topic and objectives or use the manual controls.")
 
@@ -171,6 +207,9 @@ def validate_intent(
     focus: set[str] | None = None, kind: str | None = None,
 ) -> TeacherIntent:
     action = result.action
+    size = result.expected_size
+    if size is not None and (status is not None or action not in {"CREATE_DRAFT", "MODIFY_DRAFT"} or not 1 <= size <= 1000):
+        return pending("CLARIFY", "Classroom size must be from 1 to 1000 and set before opening the lobby.")
     if action == "REQUEST_INTERVENTION":
         if (status is None or result.topic_id is not None or result.duration_seconds is not None
                 or result.threshold is not None or result.show_misconception is not None
@@ -237,8 +276,8 @@ def validate_intent(
         return pending("CLARIFY", "Choose unique objectives from the approved topic.")
     if draft and draft.topic_id and topic != draft.topic_id and not ids:
         return pending("CLARIFY", "Choose objectives for the new topic.")
-    if result.topic_id is None and not ids and result.duration_seconds is None:
+    if result.topic_id is None and not ids and result.duration_seconds is None and size is None:
         return pending("CLARIFY", "Specify which draft setting to change.")
     draft_action = "MODIFY_DRAFT" if draft and draft.topic_id else "CREATE_DRAFT"
     return pending(draft_action, "Review the updated assessment draft.", topic_id=result.topic_id,
-                   concept_ids=ids, duration_seconds=result.duration_seconds)
+                   concept_ids=ids, duration_seconds=result.duration_seconds, expected_size=size)

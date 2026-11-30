@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+import { settledAnswer } from "./answer-receipt.mjs";
+
 async function answer(page, text) {
   await page.getByRole("button", { name: "Use text instead" }).click();
   await page.getByLabel("Transcript text").fill(text);
   const result = page.waitForResponse((response) => response.url().endsWith("/answer"));
   await page.getByRole("button", { name: "Confirm text" }).click();
-  const response = await result;
-  expect(response.status()).toBe(200);
-  return response.json();
+  return settledAnswer(page, await result);
 }
 
 test("classroom evidence changes later assignments and the teacher's live plan", async ({ browser }) => {

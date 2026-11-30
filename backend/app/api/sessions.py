@@ -19,7 +19,7 @@ OptionalBearer = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
 
 class AdmissionLimits:
     def __init__(self) -> None:
-        self.requests: dict[str, deque[float]] = {"create": deque(), "join": deque(), "intent": deque()}
+        self.requests: dict[str, deque[float]] = {"create": deque(), "join": deque(), "intent": deque(), "generation": deque()}
         self.lock = Lock()
 
     def check(self, action: str, limit: int) -> None:

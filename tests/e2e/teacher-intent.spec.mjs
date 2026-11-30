@@ -21,7 +21,7 @@ async function command(page, text) {
 
 test(`teacher commands create a lobby and start an independently joined student with ${invite ? "fixture voice" : "keyless text"}`, async () => {
   const browser = await chromium.launch({ args: invite
-    ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] : [] });
+    ? ["--use-fake-device-for-media-stream", "--use-file-for-fake-audio-capture=/tests/microphone.wav", "--use-fake-ui-for-media-stream"] : [] });
   const teacherContext = await browser.newContext({ baseURL: origin, permissions: invite ? ["microphone"] : [] });
   const studentContext = await browser.newContext({ baseURL: origin });
   try {
@@ -32,11 +32,12 @@ test(`teacher commands create a lobby and start an independently joined student 
       if (request.url().endsWith("/api/v1/sessions") && request.method() === "POST") creations += 1;
     });
     await teacher.goto("/teacher/new");
-    await command(teacher, "Check slow start and congestion avoidance for two minutes.");
+    await command(teacher, "Check slow start and congestion avoidance for two minutes for 23 students.");
     await expect(teacher.getByLabel("Topic", { exact: true })).toHaveValue("tcp_congestion_control");
     await expect(teacher.getByLabel("Slow start", { exact: true })).toBeChecked();
     await expect(teacher.getByLabel("Congestion avoidance", { exact: true })).toBeChecked();
     await expect(teacher.getByLabel("Duration (seconds)")).toHaveValue("120");
+    await expect(teacher.getByLabel(/Expected classroom size/)).toHaveValue("23");
     await expect(teacher.getByText("Congestion window (prerequisite)", { exact: true })).toBeVisible();
     await expect(teacher.getByRole("heading", { name: "Assessment questions" })).toBeVisible();
     await command(teacher, "Make it three minutes.");
@@ -53,6 +54,9 @@ test(`teacher commands create a lobby and start an independently joined student 
     });
     await expect(teacher.getByText("Lobby open", { exact: true })).toBeVisible();
     expect(creations).toBe(1);
+    await expect(teacher.getByText("Expected classroom size 23")).toBeVisible();
+    await teacher.reload();
+    await expect(teacher.getByText("Expected classroom size 23")).toBeVisible();
     await expect(teacher.getByRole("img", { name: "Student joining QR code" })).toBeVisible();
     const link = await teacher.getByRole("link", { name: "Student joining URL" }).getAttribute("href");
     await student.goto(link);

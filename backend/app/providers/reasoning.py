@@ -18,7 +18,7 @@ class GroqReasoner:
         self.model = model
 
     async def extract(self, schema: type[Result], instructions: str, context: str, *,
-                      concise: bool = False) -> Result:
+                      concise: bool = False, max_tokens: int | None = None) -> Result:
         shape = schema.model_json_schema()
         response_format: dict = {"type": "json_object"}
         if self.model in STRICT_MODELS:
@@ -32,7 +32,7 @@ class GroqReasoner:
             response = await request_groq(self.client, "POST", "chat/completions", json={
                 "model": self.model,
                 "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": context}],
-                "max_completion_tokens": 1400 if concise else 1000,
+                "max_completion_tokens": max_tokens or (1400 if concise else 1000),
                 **settings,
                 "response_format": response_format,
             })

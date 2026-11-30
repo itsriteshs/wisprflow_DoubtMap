@@ -1,6 +1,8 @@
 import { writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
+import { settledAnswer } from "./answer-receipt.mjs";
+
 const cases = [
   { texts: ["Cwnd grows exponentially until it reaches the threshold."], outcome: "UNDERSTOOD" },
   { texts: ["It doubles until packet loss happens.", "It continues doubling."], outcome: "MISCONCEPTION" },
@@ -47,15 +49,15 @@ test("keyless diagnostic journeys persist confirmed evidence and restore questio
           const received = student.waitForResponse((response) => response.url().endsWith("/answer"));
           await conversation.getByRole("button", { name: "Try again" }).click();
           try {
-            await expect(student.getByText("Checking your response…")).toBeVisible();
+            await expect(student.getByText(/Checking it…/)).toBeVisible();
             await expect(student.getByRole("button", { name: "Skip question" })).toBeDisabled();
           } finally {
             release();
           }
           last = await received;
-          expect(last.status()).toBe(200);
-          expect((await last.json()).state).toBe("COMPLETE");
-          await expect(student.getByText(/Thank you for participating/)).toBeVisible();
+          const receipt = await settledAnswer(student, last);
+          expect(receipt.state).toBe("COMPLETE");
+          await expect(student.getByText(/Thank you for participating/)).toHaveCount(0);
           continue;
         }
         const received = student.waitForResponse((response) => response.url().endsWith("/answer"));
@@ -64,8 +66,7 @@ test("keyless diagnostic journeys persist confirmed evidence and restore questio
           button.click();
         });
         last = await received;
-        expect(last.status()).toBe(200);
-        const data = await last.json();
+        const data = await settledAnswer(student, last);
         expect(JSON.stringify(data)).not.toMatch(/SS_LOSS_ONLY|MISCONCEPTION|rubric|evidence_refs/);
         if (index < scenario.texts.length - 1) {
           expect(data.state).toBe("FOLLOWUP");
@@ -74,7 +75,13 @@ test("keyless diagnostic journeys persist confirmed evidence and restore questio
           await expect(student.getByText(data.assignment.question_text, { exact: true })).toBeVisible();
         } else {
           expect(data.state).toBe("COMPLETE");
-          await expect(student.getByText(/Thank you for participating/)).toBeVisible();
+          if (data.participant_complete) {
+            await expect(student.getByRole("heading", { name: "Understanding check complete" })).toBeVisible();
+            await expect(student.getByText(/Thank you for participating/)).toBeVisible();
+          } else {
+            await expect(student.getByRole("heading", { name: "Assessment question" })).toBeVisible();
+            await expect(student.getByText(/Thank you for participating/)).toHaveCount(0);
+          }
         }
       }
       const request = last.request();

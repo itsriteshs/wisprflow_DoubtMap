@@ -2,9 +2,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from app.models.diagnostic import Assignment, Diagnosis
+from app.models.diagnostic import Assignment, Attempt, Diagnosis
 from app.models.sessions import RoundMember
 
 
@@ -15,6 +15,10 @@ class ConceptEvidence:
     misconception: int = 0
     insufficient: int = 0
     pending: int = 0
+    processing: int = 0
+    failed: int = 0
+    skipped: int = 0
+    expired: int = 0
     clusters: dict[str, set[UUID]] = field(default_factory=lambda: defaultdict(set))
     hint_sources: dict[str, set[UUID]] = field(default_factory=lambda: defaultdict(set))
 
@@ -39,6 +43,7 @@ class Investigation:
     submitted: set[UUID]
     classified: set[UUID]
     seen: set[str]
+    attempts: int = 0
 
 
 def read_investigation(db, round_, pack, participant_id=None):
@@ -48,20 +53,27 @@ def read_investigation(db, round_, pack, participant_id=None):
     members = db.execute(select(RoundMember.participant_id, RoundMember.completed_at)
                          .where(RoundMember.round_id == round_.id)).all()
     rows = db.execute(select(
-        Assignment.concept_id, Assignment.participant_id,
+        Assignment.concept_id, Assignment.participant_id, Assignment.status, Diagnosis.method,
         Diagnosis.outcome, Diagnosis.misconception_id, Diagnosis.suspected_prerequisite_ids,
     ).outerjoin(Diagnosis, Diagnosis.assignment_id == Assignment.id)
       .where(Assignment.round_id == round_.id))
     data = Investigation(concepts, len(members), sum(at is not None for _, at in members), set(), set(), set())
-    for concept, participant, outcome, misconception, hints in rows:
+    for concept, participant, status, method, outcome, misconception, hints in rows:
         if concept not in concepts:
             continue
         evidence = concepts[concept]
         evidence.assigned += 1
         if participant == participant_id:
             data.seen.add(concept)
-        if outcome is None:
+        if status == "SKIPPED":
+            evidence.skipped += 1
+        elif status == "EXPIRED":
+            evidence.expired += 1
+        elif status == "COMPLETE" and (method == "UNAVAILABLE" or outcome is None):
+            evidence.failed += 1
+        elif outcome is None:
             evidence.pending += 1
+            evidence.processing += int(status == "PROCESSING")
         elif outcome == "UNDERSTOOD":
             evidence.understood += 1
             data.classified.add(participant)
@@ -79,9 +91,9 @@ def read_investigation(db, round_, pack, participant_id=None):
 
 def include_submissions(db, round_id, data):
     # A confirmed submission counts toward participation even while evaluation is pending.
-    from app.models.diagnostic import Attempt
-
-    data.submitted = set(db.scalars(select(Assignment.participant_id).join(
+    scope = select(Assignment.participant_id).join(
         Attempt, Attempt.assignment_id == Assignment.id,
-    ).where(Assignment.round_id == round_id).distinct()))
+    ).where(Assignment.round_id == round_id)
+    data.submitted = set(db.scalars(scope.distinct()))
+    data.attempts = db.scalar(select(func.count()).select_from(scope.subquery()))
     return data

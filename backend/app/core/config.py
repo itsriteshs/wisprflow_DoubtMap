@@ -1,4 +1,6 @@
+import re
 from urllib.parse import urlsplit
+from typing import Literal
 
 from pydantic import Field, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings
@@ -25,7 +27,23 @@ class Settings(BaseSettings):
     ai_max_requests_per_minute: PositiveInt = 15
     ai_max_requests_per_day: PositiveInt = 150
     ai_timeout_seconds: PositiveInt = 12
+    topic_generation_provider: Literal["groq", "gemini"] = "groq"
+    gemini_enabled: bool = False
+    gemini_synthesis_enabled: bool = False
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = ""
+    gemini_timeout_seconds: PositiveInt = 20
+    gemini_max_output_tokens: PositiveInt = 4000
+    gemini_max_requests_per_minute: PositiveInt = 3
+    gemini_max_requests_per_day: PositiveInt = 20
     data_retention_hours: PositiveInt = 24
+
+    @field_validator("gemini_model")
+    @classmethod
+    def validate_gemini_model(cls, value: str) -> str:
+        if value and not re.fullmatch(r"gemini-[a-z0-9.-]{1,64}", value):
+            raise ValueError("Supply a Gemini model ID without a path.")
+        return value
 
     @field_validator("ai_trusted_origin")
     @classmethod

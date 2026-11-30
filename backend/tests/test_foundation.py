@@ -51,6 +51,7 @@ def test_keyless_capabilities_are_safe(client):
         "stt": "DISABLED",
         "reasoner": "DISABLED",
         "tts": "CLIENT_DEPENDENT",
+        "topic_generation": "UNAVAILABLE",
         "limits": {
             "max_concurrent": 2,
             "max_requests_per_minute": 15,

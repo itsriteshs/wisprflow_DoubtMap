@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint, text, true
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, String, UniqueConstraint, false, text, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,6 +17,7 @@ class ClassroomSession(Base):
         ),
         CheckConstraint("simulation_threshold IN (4, 8, 16, 32)", name="ck_sessions_simulation_threshold"),
         CheckConstraint("code ~ '^[A-Z0-9]{8}$'", name="ck_sessions_code"),
+        CheckConstraint("assessment_mode IN ('QUICK','BALANCED','OPEN')", name="ck_sessions_assessment_mode"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -24,6 +25,9 @@ class ClassroomSession(Base):
     teacher_token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     pack_snapshot: Mapped[dict] = mapped_column(JSONB)
     objective_ids: Mapped[list[str]] = mapped_column(JSONB)
+    draft_revision: Mapped[str | None]
+    assessment_mode: Mapped[str] = mapped_column(server_default="QUICK")
+    final_reflection: Mapped[bool] = mapped_column(server_default=false())
     current_round_id: Mapped[UUID | None]
     simulation_threshold: Mapped[int] = mapped_column(server_default="16")
     simulation_show_misconception: Mapped[bool] = mapped_column(server_default=true())

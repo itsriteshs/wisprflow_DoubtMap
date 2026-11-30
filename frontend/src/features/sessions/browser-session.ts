@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 type Role = "teacher" | "student";
 
 const pendingTeacher = "doubtmap.v1.teacher.pending";
+const temporaryStorage = new Map<string, string>();
 const storageKey = (role: Role, code: string) => `doubtmap.v1.${role}.${code}`;
 
 export function makeToken(role: Role): string {
@@ -17,14 +18,32 @@ function store(role: Role): Storage {
 
 function read(role: Role, key: string): string | null {
   try {
-    return store(role).getItem(key);
+    return temporaryStorage.get(key) ?? store(role).getItem(key);
   } catch {
-    return null;
+    return temporaryStorage.get(key) ?? null;
   }
 }
 
+function write(role: Role, key: string, value: string) {
+  try {
+    store(role).setItem(key, value);
+    temporaryStorage.delete(key);
+  } catch {
+    temporaryStorage.set(key, value);
+  }
+}
+
+function remove(role: Role, key: string) {
+  temporaryStorage.delete(key);
+  try { store(role).removeItem(key); } catch { /* Only the in-memory credential was available. */ }
+}
+
+export function temporarySession(role: Role, code: string) {
+  return temporaryStorage.has(storageKey(role, code));
+}
+
 export function rememberToken(role: Role, code: string, token: string): void {
-  store(role).setItem(storageKey(role, code), token);
+  write(role, storageKey(role, code), token);
 }
 
 export function storedToken(role: Role, code: string): string | null {
@@ -34,7 +53,7 @@ export function storedToken(role: Role, code: string): string | null {
 }
 
 export function removeTeacherToken(code: string): void {
-  window.sessionStorage.removeItem(storageKey("teacher", code));
+  remove("teacher", storageKey("teacher", code));
 }
 
 const subscribe = (notify: () => void) => {
@@ -55,11 +74,11 @@ export function usePendingTeacher() {
 }
 
 export function rememberPendingTeacher(body: object): void {
-  window.sessionStorage.setItem(pendingTeacher, JSON.stringify(body));
+  write("teacher", pendingTeacher, JSON.stringify(body));
 }
 
 export function clearPendingTeacher(): void {
-  window.sessionStorage.removeItem(pendingTeacher);
+  remove("teacher", pendingTeacher);
 }
 
 export function joiningUrl(origin: string, code: string): string {

@@ -3,3 +3,5 @@
 !package-lock.json
 !playwright.config.mjs
 !*.spec.mjs
+!answer-receipt.mjs
+!microphone-fixture.mjs

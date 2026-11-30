@@ -1,4 +1,5 @@
 from typing import Annotated, Literal, Self
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints, model_validator
 
@@ -25,6 +26,10 @@ class ProviderStatus(BaseModel):
     mode: Literal["FULL", "KEYLESS", "DEGRADED"]
     limits: ProviderLimits
     stt_verified: bool | None = None
+    stt_last_success_at: datetime | None = None
+    reasoning_last_success_at: datetime | None = None
+    topic_generation: Literal["GROQ", "GEMINI", "UNAVAILABLE"] | None = None
+    gemini_synthesis: Literal[True] | None = None
     voice_access: Literal["PUBLIC", "INVITE_REQUIRED", "GUARD_NOT_CONFIGURED"] | None = None
 
 

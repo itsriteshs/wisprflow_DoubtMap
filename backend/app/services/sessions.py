@@ -7,18 +7,21 @@ from secrets import choice
 from uuid import UUID, uuid4
 import re
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import engine
 from app.domain.errors import DomainError
 from app.models.diagnostic import Assignment
+from app.models.generated import Draft
 from app.models.sessions import ClassroomSession, Participant, RetiredSessionCode, Round, RoundMember
 from app.repositories import diagnostic
 from app.repositories import sessions as repository
 from app.schemas.sessions import CreateSession, JoinSession, JoinedSession, ReassessmentRequest, RoundState, SimulationConfig, SimulationPatch, StudentRoundState, StudentSession, TeacherSession
 from app.schemas.topics import TopicPack
+from app.schemas.generated import GeneratedLesson
+from app.services.generated import build_pack, check_revision, owned_draft
 from app.services.topics import approved_graph
 
 
@@ -69,7 +72,17 @@ class SessionService:
             existing = repository.session_by_teacher(db, digest)
             if existing:
                 return self._replay_creation(db, existing, body)
-            pack = self.packs.get(body.topic_id)
+            proposal = None
+            if body.topic_id.startswith("generated_") and body.draft_revision:
+                proposal = owned_draft(db, body.topic_id, digest, self.clock())
+                # The row lock serializes approval with edits and other creation attempts.
+                existing = repository.session_by_teacher(db, digest)
+                if existing:
+                    return self._replay_creation(db, existing, body)
+                check_revision(proposal, body.draft_revision)
+                pack = build_pack(proposal.id, GeneratedLesson.model_validate(proposal.content))
+            else:
+                pack = self.packs.get(body.topic_id)
             if pack is None:
                 raise DomainError(404, "TOPIC_NOT_FOUND", "This topic is unavailable.")
             try:
@@ -84,6 +97,7 @@ class SessionService:
                     "pack_snapshot": pack.model_dump(mode="json", by_alias=True),
                     "objective_ids": list(graph.objective_ids), "created_at": now,
                     "updated_at": now, "expires_at": now + self.retention,
+                    "draft_revision": body.draft_revision, "assessment_mode": body.mode, "final_reflection": body.final_reflection,
                 })
                 if classroom is None:
                     existing = repository.session_by_teacher(db, digest)
@@ -106,6 +120,8 @@ class SessionService:
                 )
                 db.add(current)
                 classroom.current_round_id = current.id
+                if proposal:
+                    proposal.approved_at = now
                 return TeacherSession(
                     code=classroom.code, round_state=self._teacher_round(db, current, now),
                     approved_graph=graph, simulation=self._simulation(classroom),
@@ -122,6 +138,9 @@ class SessionService:
             or set(classroom.objective_ids) != set(body.objective_ids)
             or initial.duration_seconds != body.duration_seconds
             or initial.expected_size != body.expected_size
+            or classroom.draft_revision != body.draft_revision
+            or classroom.assessment_mode != body.mode
+            or classroom.final_reflection != body.final_reflection
         ):
             raise DomainError(409, "CREATE_CONFLICT", "This creation credential is tied to a different draft.")
         self._resolve_deadline(db, classroom, current, now)
@@ -195,6 +214,8 @@ class SessionService:
         with self.teacher_round_scope(code, round_id, token, historical=True) as (db, room, source, now):
             if source.kind != "INITIAL" or source.status != "COMPLETE":
                 raise DomainError(409, "REASSESS_SOURCE", "Complete the initial assessment first.")
+            if diagnostic.finalizing(db, source.id):
+                raise DomainError(409, "ROUND_FINALIZING", "Wait for accepted responses to finish checking before reassessing.")
             existing = db.scalar(select(Round).where(
                 Round.session_id == room.id, Round.number == source.number + 1,
             ))
@@ -259,12 +280,14 @@ class SessionService:
             )
 
     @contextmanager
-    def student_round_scope(self, code: str, round_id: UUID, token: str, *, opt_in=False):
+    def student_round_scope(self, code: str, round_id: UUID, token: str, *, opt_in=False, historical=False):
         with self._session(code) as (db, classroom, now):
             participant = self._authorize(db, classroom, token, "student")
-            if classroom.current_round_id != round_id:
+            if not historical and classroom.current_round_id != round_id:
                 raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round.")
             current = db.get(Round, round_id, with_for_update=True)
+            if current is None or current.session_id != classroom.id:
+                raise DomainError(404, "ROUND_NOT_FOUND", "This round is unavailable for this session.")
             self._resolve_deadline(db, classroom, current, now)
             if db.get(RoundMember, (round_id, participant.id)) is None:
                 if not opt_in or current.kind != "REASSESS":
@@ -273,6 +296,17 @@ class SessionService:
                     db.add(RoundMember(round_id=round_id, participant_id=participant.id,
                                        session_id=classroom.id, joined_at=now))
                     self._touch(classroom, current, now)
+            yield db, classroom, current, participant, now
+
+    @contextmanager
+    def response_job_scope(self, code: str, round_id: UUID, participant_id: UUID):
+        with self._session(code) as (db, classroom, now):
+            current = db.get(Round, round_id, with_for_update=True)
+            participant = db.get(Participant, participant_id)
+            if (current is None or current.session_id != classroom.id or participant is None
+                    or participant.session_id != classroom.id or db.get(RoundMember, (round_id, participant_id)) is None):
+                raise DomainError(404, "ROUND_NOT_FOUND", "This round is unavailable for this session.")
+            self._resolve_deadline(db, classroom, current, now)
             yield db, classroom, current, participant, now
 
     def assignment_voice_context(self, code: str, round_id: UUID, assignment_id: UUID, token: str):
@@ -284,11 +318,11 @@ class SessionService:
                 raise DomainError(410, "ROUND_EXPIRED", "The assessment has ended.")
             if current.status != "ACTIVE" or item.status not in {"ASSIGNED", "FOLLOWUP"}:
                 raise DomainError(409, "TURN_CLOSED", "This question cannot accept recordings.")
-            return classroom.pack_snapshot["id"], current.deadline_at
+            return tuple(classroom.pack_snapshot.get("speech_terms", ())), current.deadline_at
 
     def voice_context(
         self, code: str, round_id: UUID | None, token: str, role: str,
-    ) -> tuple[str, datetime | None]:
+    ) -> tuple[tuple[str, ...], datetime | None]:
         conflict = None
         with self._session(code) as (db, classroom, now):
             self._authorize(db, classroom, token, role)
@@ -301,11 +335,11 @@ class SessionService:
                     conflict = DomainError(410, "ROUND_EXPIRED", "The assessment has ended.")
                 elif current.status != "ACTIVE":
                     conflict = DomainError(409, "ROUND_NOT_ACTIVE", "Wait for your teacher to start the assessment.")
-            topic = classroom.pack_snapshot["id"]
+            terms = tuple(classroom.pack_snapshot.get("speech_terms", ()))
             deadline = current.deadline_at if role == "student" else None
         if conflict:
             raise conflict
-        return topic, deadline
+        return terms, deadline
 
     def change_round(self, code: str, round_id: UUID, token: str, action: str) -> RoundState:
         conflict = None
@@ -343,6 +377,7 @@ class SessionService:
         now = self.clock()
         with Session(engine) as db, db.begin():
             repository.discard_old_codes(db, now)
+            db.execute(delete(Draft).where(Draft.expires_at <= now))
             for classroom in repository.due_sessions(db, now, limit=100):
                 current = db.get(Round, classroom.current_round_id)
                 self._resolve_deadline(db, classroom, current, now)

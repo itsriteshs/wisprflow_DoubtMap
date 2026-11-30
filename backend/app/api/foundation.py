@@ -4,6 +4,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.domain.errors import DomainError
 from app.schemas.topics import ApprovedGraph
 from app.services.topics import approved_graph, summary
+from app.services.voice import voice_access
 from app.providers.capabilities import provider_status
 from app.repositories.foundation import check_connection
 from app.schemas.foundation import Health, ProviderStatus, TopicSummary
@@ -25,7 +26,18 @@ def health(response: Response) -> Health:
 @router.get("/capabilities", response_model_exclude_none=True)
 def capabilities(request: Request) -> ProviderStatus:
     service = request.app.state.voice_service
-    return provider_status(service.config, speech_verified=service.verified)
+    config = service.config
+    status = provider_status(config, speech_verified=service.verified)
+    use_gemini = config.topic_generation_provider == "gemini"
+    generator = request.app.state.gemini if use_gemini else request.app.state.reasoner
+    generation = "UNAVAILABLE"
+    if config.ai_enabled and generator is not None and voice_access(config) != "GUARD_NOT_CONFIGURED":
+        generation = "GEMINI" if use_gemini else "GROQ"
+    return status.model_copy(update={"topic_generation": generation,
+                                     "gemini_synthesis": True if config.gemini_synthesis_enabled and request.app.state.gemini else None,
+                                     "voice_access": voice_access(config) if config.ai_enabled else None,
+                                     "stt_last_success_at": service.stt_last_success_at,
+                                     "reasoning_last_success_at": service.reasoning_last_success_at})
 
 
 @router.get("/topics")

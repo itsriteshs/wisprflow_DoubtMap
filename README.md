@@ -129,3 +129,11 @@ See [phase progress](docs/PROGRESS.md) for the checks executed in this workspace
 ## Railway deployment
 
 The hosted layout uses a public Next.js frontend, a private FastAPI backend and persistent private PostgreSQL. See the [deployment guide](docs/RAILWAY_DEPLOYMENT.md) and [product audit handoff](docs/LIVE_PRODUCT_AUDIT_HANDOFF.md). Local Compose remains keyless by default.
+
+## Phase 11 classroom workflow
+
+Use **Test microphone** on the teacher or student entry page to record and listen locally. In a teacher draft, try “Check slow start and congestion avoidance for two minutes for 23 students.” Choose a mode, review the question bank and graph, approve the lobby, then start the timer. With a configured generator, **Draft a custom topic** creates an editable private proposal for explicit approval. Groq is the default generation route. Gemini is optional and disclosed before sending teacher notes.
+
+Student responses accepted before cutoff can finish checking after the timer ends. The student sees a private recap when the round and its outstanding work are complete. The teacher’s report distinguishes checked evidence, partial coverage and checking failures. The [Phase 11 audit and gates](docs/PHASE11_AUDIT.md) document verified and deferred paths.
+
+The optional teacher **Use Gemini with aggregate evidence** action requires both `GEMINI_ENABLED` and `GEMINI_SYNTHESIS_ENABLED` and an available backend model. It receives approved teaching actions and supported aggregate counts for the curated topics. The standard teaching plan and private student recap continue to work independently.

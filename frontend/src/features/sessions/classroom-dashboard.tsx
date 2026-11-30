@@ -62,10 +62,21 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
         <p>Participants with classified evidence <strong>{state.classified_participant_count}</strong></p>
         <p>Pending assignments <strong>{state.pending_count}</strong></p>
         <p>Concepts with classified evidence <strong>{state.concepts_with_evidence} / {state.focus_concept_ids.length}</strong></p>
-        <p>Misconception clusters <strong>{state.supported_clusters}</strong></p>
-        <p>Provider mode <strong>{state.provider_mode}</strong></p>
-
+        <p>Misconception clusters <strong>{state.cluster_count}</strong></p>
       </div>
+      {state.finalizing && <p role="status">Finalizing accepted responses. {state.processing_count} still being checked.</p>}
+      {!!state.failed_count && <p role="status">{state.failed_count} responses could not be checked.</p>}
+      {!!state.reflection_count && <p>{state.reflection_count} reflections submitted · {state.reflections_with_evidence} matched curated reasoning criteria.
+        Reflection evidence is reported separately from the question results.</p>}
+      <details className="text-sm">
+        <summary>Processing details</summary>
+        <p>{state.submitted_attempt_count} confirmed turns · {state.processing_count} being checked · {state.failed_count} failed</p>
+        <p>Provider mode {state.provider_mode}</p>
+      </details>
+      {data.clusters[0] ? <p><strong>First concept to revisit</strong> {data.clusters[0].description}
+        {" "}{data.clusters[0].count} of {data.clusters[0].classified_denominator} classified for this concept.</p>
+        : <p>{state.classified_participant_count ? "No misconceptions demonstrated in the classified responses so far."
+          : "Collect classified responses to see what the class understood and where to revisit."}</p>}
       <p className="text-sm text-slate-600">Updated {new Date(state.server_now).toLocaleTimeString()}</p>
       <p className="text-sm text-slate-600">Rates describe the participants assessed for each concept. Adaptive sampling limits classroom-wide conclusions. Edges show approved prerequisites.</p>
       <div className="graph-legend" aria-label="Concept status legend">
@@ -95,7 +106,8 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
           <p>{detail.explanation}</p>
           <p>{detail.status} · {observedRate(detail.misconception_rate)}</p>
           {detail.assessed_unique > 0 && <p>{detail.misconception} of {detail.assessed_unique} classified responses demonstrated a misconception.</p>}
-          <p>{detail.understood} demonstrated understanding · {detail.insufficient} insufficient · {detail.pending} pending · {detail.untested} not yet tested</p>
+          <p>{detail.understood} demonstrated understanding · {detail.insufficient} insufficient · {detail.pending} pending · {detail.untested} not assigned</p>
+          <p>{detail.processing} being checked · {detail.failed} checking failed · {detail.skipped} skipped · {detail.expired} timed out</p>
           {!!detail.prerequisite_support && <p>Possible prerequisite gap suggested by {detail.prerequisite_support} independent downstream diagnoses. Confirm with responses to this concept.</p>}
           <p>Prerequisites {graph.edges.filter(({ to }) => to === detail.concept_id).map(({ from }) => labels.get(from)).join(", ") || "None"}</p>
           <p>Downstream concepts {graph.edges.filter(({ from }) => from === detail.concept_id).map(({ to }) => labels.get(to)).join(", ") || "None"}</p>
@@ -103,7 +115,7 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
           {clusters.length ? <ul className="space-y-2">{clusters.map((item) => (
             <li key={item.misconception_id}>
               <p>{item.description} · {item.count} / {item.classified_denominator} classified · {item.evidence_strength === "LIMITED" ? "Limited evidence" : "Supported by multiple participants"}</p>
-              {item.paraphrase && <p>{item.paraphrase}</p>}
+              {item.paraphrase && <p><strong>Illustrative answer</strong> {item.paraphrase}</p>}
             </li>
           ))}</ul> : <p>No supported misconceptions for this concept yet.</p>}
           {data.recommendations.find((item) => item.concept_ids.includes(detail.concept_id))?.explanation &&

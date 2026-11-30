@@ -109,7 +109,8 @@ def test_dashboard_counts_independent_sql_and_ranked_plan(client):
     closed = dashboard(client, base, teacher).json()
     assert closed["state"]["status"] == "COMPLETE"
     row = next(item for item in closed["concepts"] if item["concept_id"] == "slow_start")
-    assert row["pending"] == 0 and row["insufficient"] == 5 and row["assessed_unique"] == 15
+    assert row["pending"] == 0 and row["expired"] == 2 and row["insufficient"] == 3 and row["assessed_unique"] == 15
+    assert closed["state"]["supported_clusters"] == 1 and closed["state"]["cluster_count"] == 3
     timings.sort()
     print(f"40-member dashboard, 10 sequential in-process HTTP calls: p50={timings[4]:.1f} ms, max={timings[-1]:.1f} ms")
 

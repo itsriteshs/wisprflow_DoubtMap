@@ -143,6 +143,8 @@ def validate_diagnosis(output: DiagnosticResult, context: DiagnosticContext) -> 
                 or not any(span.turn_index == latest.index and span.quote in final_phrase
                            for span in output.evidence)):
             raise ValueError("A classification requires evidence from the student's current reasoning.")
+    if output.decision == "UNDERSTOOD" and rule_diagnosis(context).decision == "MISCONCEPTION":
+        raise ValueError("Understanding conflicts with the current confirmed reasoning.")
     if output.decision == "MISCONCEPTION":
         if rule_diagnosis(context).decision == "UNDERSTOOD":
             raise ValueError("Misconception conflicts with the current confirmed reasoning.")

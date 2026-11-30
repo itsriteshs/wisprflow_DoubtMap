@@ -12,6 +12,10 @@ export type ConceptStats = {
   misconception: number;
   insufficient: number;
   pending: number;
+  processing: number;
+  failed: number;
+  skipped: number;
+  expired: number;
   untested: number;
   misconception_rate: number | null;
   prerequisite_support: number;
@@ -57,6 +61,13 @@ export type Dashboard = {
     pending_count: number;
     concepts_with_evidence: number;
     supported_clusters: number;
+    cluster_count: number;
+    submitted_attempt_count: number;
+    processing_count: number;
+    failed_count: number;
+    finalizing: boolean;
+    reflection_count: number;
+    reflections_with_evidence: number;
     provider_mode: "FULL" | "KEYLESS" | "DEGRADED";
   };
   concepts: ConceptStats[];
@@ -74,6 +85,19 @@ export type InterventionPlan = {
   message: string;
 };
 
+export type TeachingSummary = {
+  status: "READY" | "LIMITED";
+  revision: string | null;
+  opening: string | null;
+  actions: Recommendation[];
+};
+
+function isTeachingSummary(value: unknown): value is TeachingSummary {
+  return isRecord(value) && (value.status === "READY" || value.status === "LIMITED")
+    && nullableText(value.revision) && nullableText(value.opening)
+    && Array.isArray(value.actions) && value.actions.every(isRecommendation);
+}
+
 const natural = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const strings = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === "string");
 const words = (value: Record<string, unknown>, keys: string[]) => keys.every((key) => typeof value[key] === "string");
@@ -82,7 +106,8 @@ const nullableText = (value: unknown) => value === null || typeof value === "str
 
 function isConcept(value: unknown): value is ConceptStats {
   return isRecord(value) && words(value, ["concept_id", "label", "explanation", "status"])
-    && counts(value, ["assigned_unique", "assessed_unique", "understood", "misconception", "insufficient", "pending", "untested", "prerequisite_support"])
+    && counts(value, ["assigned_unique", "assessed_unique", "understood", "misconception", "insufficient", "pending",
+      "processing", "failed", "skipped", "expired", "untested", "prerequisite_support"])
     && (value.misconception_rate === null || (typeof value.misconception_rate === "number"
       && value.misconception_rate >= 0 && value.misconception_rate <= 1));
 }
@@ -108,7 +133,10 @@ function isAllocation(value: unknown): value is Allocation {
 
 function isDashboard(value: unknown): value is Dashboard {
   if (!isRecord(value) || !isRecord(value.state)) return false;
-  return counts(value.state, ["submitted_count", "classified_participant_count", "pending_count", "concepts_with_evidence", "supported_clusters"])
+  return counts(value.state, ["submitted_count", "classified_participant_count", "pending_count", "concepts_with_evidence",
+    "supported_clusters", "cluster_count", "submitted_attempt_count", "processing_count", "failed_count",
+    "reflection_count", "reflections_with_evidence"])
+    && typeof value.state.finalizing === "boolean"
     && ["FULL", "KEYLESS", "DEGRADED"].some((mode) => isRecord(value.state) && value.state.provider_mode === mode)
     && isRound(value.state)
     && Array.isArray(value.concepts) && value.concepts.every(isConcept)
@@ -169,4 +197,9 @@ export const dashboardApi = {
     requestApi(`sessions/${code}/rounds/${round}/intervention${concept ? `?concept_id=${encodeURIComponent(concept)}` : ""}`,
       isPlan, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ minutes }) }),
+  synthesis: (code: string, round: string, token: string, minutes: number) =>
+    requestApi(`sessions/${code}/rounds/${round}/intervention/synthesis`, isTeachingSummary, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ minutes }), signal: AbortSignal.timeout(27_000),
+    }),
 };

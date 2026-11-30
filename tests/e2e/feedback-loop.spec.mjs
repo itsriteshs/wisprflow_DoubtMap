@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { settledAnswer } from "./answer-receipt.mjs";
+
 const screenshots = process.env.DOUBTMAP_SCREENSHOTS;
 
 async function checkLayout(page, name, target) {
@@ -21,6 +23,7 @@ async function confirmText(page, text, endpoint) {
   const response = page.waitForResponse((reply) => reply.url().endsWith(endpoint) && reply.request().method() === "POST");
   await page.getByRole("button", { name: "Confirm text" }).click();
   const reply = await response;
+  if (endpoint === "/answer") return settledAnswer(page, reply);
   expect(reply.status()).toBe(200);
   return reply.json();
 }
@@ -79,7 +82,7 @@ test("evidence selects a TCP simulation and a returning student supplies matched
 
     await teacher.getByRole("button", { name: "End assessment" }).click();
     await expect(teacher.getByText("Assessment complete", { exact: true })).toBeVisible();
-    await expect(student.getByText(/Your understanding check is complete/)).toBeVisible();
+    await expect(student.getByRole("heading", { name: "Your private learning recap" })).toBeVisible();
     await teacher.getByRole("button", { name: "Get teaching plan" }).click();
     const plan = teacher.getByRole("region", { name: "Teaching plan" });
     await expect(plan.getByRole("heading", { name: "5-minute teaching plan" })).toBeVisible();

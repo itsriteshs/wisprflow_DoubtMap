@@ -9,6 +9,10 @@ export type Capabilities = {
   reasoner: ProviderState;
   tts: "CLIENT_DEPENDENT";
   stt_verified?: boolean;
+  stt_last_success_at?: string;
+  reasoning_last_success_at?: string;
+  topic_generation?: "GROQ" | "GEMINI" | "UNAVAILABLE";
+  gemini_synthesis?: true;
   voice_access?: "PUBLIC" | "INVITE_REQUIRED" | "GUARD_NOT_CONFIGURED";
   limits: {
     max_concurrent: number;
@@ -62,6 +66,10 @@ function isCapabilities(value: unknown): value is Capabilities {
     && isProviderState(value.reasoner)
     && value.tts === "CLIENT_DEPENDENT"
     && (value.stt_verified === undefined || typeof value.stt_verified === "boolean")
+    && (value.stt_last_success_at === undefined || typeof value.stt_last_success_at === "string")
+    && (value.reasoning_last_success_at === undefined || typeof value.reasoning_last_success_at === "string")
+    && (value.topic_generation === undefined || ["GROQ", "GEMINI", "UNAVAILABLE"].some((mode) => mode === value.topic_generation))
+    && (value.gemini_synthesis === undefined || value.gemini_synthesis === true)
     && (value.voice_access === undefined || value.voice_access === "PUBLIC" || value.voice_access === "INVITE_REQUIRED" || value.voice_access === "GUARD_NOT_CONFIGURED")
     && isRecord(value.limits)
     && isPositiveInteger(value.limits.max_concurrent)

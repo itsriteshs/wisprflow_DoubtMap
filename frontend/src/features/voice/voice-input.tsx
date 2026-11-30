@@ -35,6 +35,7 @@ function Review({ result, onConfirm, disabled, maxLength }: {
   result: VoiceResponse; onConfirm: (text: string) => void; disabled: boolean; maxLength: number;
 }) {
   const [draft, setDraft] = useState(result.transcript);
+  const [acknowledged, setAcknowledged] = useState(false);
   const changed = draft.trim() !== result.transcript;
   const uncertain = result.uncertainty_flags.length > 0;
   return (
@@ -46,12 +47,70 @@ function Review({ result, onConfirm, disabled, maxLength }: {
       </label>
       {draft.trim().length > maxLength && <p role="status">Shorten the transcript before confirming.</p>}
       {result.detected_language && <p className="text-sm">Detected language {result.detected_language}</p>}
-      {uncertain && <p role="status">Parts of the recording may be unclear. Edit the transcript to clarify it, record again, or use text.</p>}
+      {uncertain && <p role="status">Parts of this recording may be unclear. Listen back and check the words before confirming.</p>}
+      {uncertain && !changed && <label className="flex items-center gap-2">
+        <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
+        Use this transcript anyway
+      </label>}
       <button type="button" className={primary}
-        disabled={disabled || draft.trim().length > maxLength || !draft.trim() || (uncertain && !changed)}
+        disabled={disabled || draft.trim().length > maxLength || !draft.trim() || (uncertain && !changed && !acknowledged)}
         onClick={() => onConfirm(draft.trim())}>Confirm transcript</button>
     </div>
   );
+}
+
+function Playback({ clip }: { clip: { audio: Blob; duration: number } }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const source = URL.createObjectURL(clip.audio);
+    const task = setTimeout(() => setUrl(source), 0);
+    return () => { clearTimeout(task); URL.revokeObjectURL(source); };
+  }, [clip]);
+  return <div className="space-y-1">
+    <p className="text-sm">Your recording · {clip.duration.toFixed(1)} seconds</p>
+    {url && <audio controls preload="metadata" src={url} aria-label="Play your recording" className="w-full" />}
+  </div>;
+}
+
+function MicrophoneControls({ recorder }: { recorder: ReturnType<typeof useRecorder> }) {
+  const { state } = recorder;
+  const busy = ["REQUESTING_PERMISSION", "RECORDING", "PROCESSING"].includes(state.phase);
+  return <>
+    {recorder.devices.length > 0 && <label className="block text-sm font-semibold">
+      Microphone
+      <select className={field} disabled={busy} value={recorder.device} onChange={(event) => recorder.setDevice(event.target.value)}>
+        <option value="">System default</option>
+        {recorder.devices.map((item) => <option key={item.deviceId} value={item.deviceId}>{item.label}</option>)}
+      </select>
+    </label>}
+    {state.phase === "REQUESTING_PERMISSION" && <p role="status">Waiting for microphone permission…</p>}
+    {state.phase === "RECORDING" && <div className="space-y-1">
+      <p className="font-semibold"><span className="record-dot" aria-hidden="true" />Recording · {state.elapsed} / 20 seconds</p>
+      <meter aria-label="Microphone input level" min={0} max={1} value={state.level} className="w-full" />
+    </div>}
+  </>;
+}
+
+export function MicrophoneTest() {
+  const [open, setOpen] = useState(false);
+  const recorder = useRecorder({ scope: { purpose: "TEACHER_DRAFT" }, invite: "", disabled: !open, localOnly: true });
+  const { state } = recorder;
+  return <div className="space-y-2">
+    <button className={secondary} type="button" aria-expanded={open} onClick={() => {
+      if (open) recorder.cancel();
+      setOpen(!open);
+    }}>{open ? "Close microphone test" : "Test microphone"}</button>
+    {open && <div className="space-y-2">
+      <p className="text-sm">Say a short phrase, stop, and listen back. This test stays in your browser.</p>
+      <MicrophoneControls recorder={recorder} />
+      {state.phase === "ERROR" && <p role="alert">{state.message}</p>}
+      {state.phase === "LOCAL_REVIEW" && <Playback clip={state.clip} />}
+      {state.phase === "LOCAL_REVIEW" && state.clip.duration < 0.2 && <p role="status">Try again and say a full phrase.</p>}
+      {["IDLE", "ERROR", "LOCAL_REVIEW"].includes(state.phase) && <button type="button" className={primary}
+        onClick={() => void recorder.start()}>{state.phase === "IDLE" ? "Record microphone test" : "Record test again"}</button>}
+      {state.phase === "RECORDING" && <button type="button" className={primary} onClick={recorder.stop}>Stop test recording</button>}
+    </div>}
+  </div>;
 }
 
 export function VoiceInput({ scope, deadline, initialInvite = "", disabled = false, onConfirmed, onCancel, onError }: Props) {
@@ -61,7 +120,7 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
   const [typed, setTyped] = useState("");
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [tickTime, setTickTime] = useState<number | null>(null);
-  const maxLength = scope.purpose === "STUDENT_ANSWER" ? 4000 : 8000;
+  const maxLength = scope.purpose === "STUDENT_ANSWER" || scope.purpose === "STUDENT_REFLECTION" ? 4000 : 8000;
   const publicVoice = caps?.voice_access === "PUBLIC";
   const voiceAllowed = caps?.stt === "AVAILABLE" && (publicVoice || caps.voice_access === "INVITE_REQUIRED");
   const voiceRequest = publicVoice ? "public" : invite.trim();
@@ -108,9 +167,9 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
 
   return (
     <div className="voice-panel space-y-3" data-phase={state.phase}>
-      <p className="voice-note">
+      {voiceAllowed && <p className="voice-note">
         Recording is optional. Groq processes the clip under its service terms. DoubtMap discards it after transcription.
-      </p>
+      </p>}
       {caps === undefined && <p role="status">Checking microphone transcription availability…</p>}
       {caps === null && <div className="space-y-1">
         <p role="status">Could not check microphone transcription. You can still use text.</p>
@@ -128,16 +187,16 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
             disabled={active} onChange={(event) => setInvite(event.target.value)} maxLength={256} />
         </label>
       )}
-      {state.phase === "REQUESTING_PERMISSION" && <p role="status">Waiting for microphone permission…</p>}
-      {state.phase === "RECORDING" && <p role="status" className="font-semibold">
-        <span className="record-dot" aria-hidden="true" />Recording · {state.elapsed} / 20 seconds
-      </p>}
-      {state.phase === "PROCESSING" && <p role="status">Processing the recording…</p>}
+      {!textMode && <MicrophoneControls recorder={recorder} />}
+      {state.phase === "PROCESSING" && <p role="status">Transcribing the recording…</p>}
       {state.phase === "ERROR" && <p role="alert">
         {state.message}{isCooldown && ` Retry in ${Math.ceil((cooldownUntil - (tickTime ?? 0)) / 1_000)} seconds.`}
       </p>}
       {state.phase === "CONFIRMED" && <p role="status">Transcript confirmed.</p>}
       {unavailable && <p role="status">Input is closed.</p>}
+      {(state.phase === "REVIEW" || state.phase === "ERROR") && state.clip && !unavailable && <Playback clip={state.clip} />}
+      {state.phase === "ERROR" && state.clip && !unavailable && <button className={secondary} type="button"
+        disabled={isCooldown || !voiceRequest} onClick={recorder.retryTranscription}>Retry transcription</button>}
       {state.phase === "REVIEW" && !textMode && (
         <Review result={state.result} maxLength={maxLength} disabled={unavailable} onConfirm={(transcript) => confirm({
           transcript, input_mode: "VOICE",
@@ -170,7 +229,7 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
           <p role="status">Recording retries used. You can confirm the review or use text.</p>}
         {state.phase === "RECORDING" && <button className={primary} type="button" onClick={recorder.stop}>Stop recording</button>}
         {!textMode && <button className={secondary} type="button" disabled={unavailable} onClick={useText}>Use text instead</button>}
-        {(active || state.phase === "REVIEW" || textMode) && (
+        {(active || state.phase === "REVIEW" || (state.phase === "ERROR" && state.clip) || textMode) && (
           <button className={secondary} type="button" onClick={() => {
             recorder.cancel();
             setTextMode(false);

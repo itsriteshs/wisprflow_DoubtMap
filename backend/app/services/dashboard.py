@@ -2,7 +2,7 @@ from collections import defaultdict
 
 from sqlalchemy import func, select
 
-from app.models.diagnostic import Assignment, SchedulerEvent
+from app.models.diagnostic import Assignment, Reflection, SchedulerEvent
 from app.schemas.dashboard import (
     AllocationSummary, Cluster, ConceptStats, Dashboard, DashboardState, InterventionPlan, Recommendation,
 )
@@ -15,9 +15,13 @@ MOSTLY_UNDERSTOOD_MAX = 0.25
 HIGH_MISCONCEPTION_MIN = 0.60
 
 
-def concept_status(classified, misconception, pending, insufficient):
+def concept_status(classified, misconception, pending, insufficient, failed=0):
     if not classified:
-        return "Investigation pending" if pending else "Insufficient evidence" if insufficient else "Not tested"
+        if pending:
+            return "Investigation pending"
+        if insufficient:
+            return "Insufficient evidence"
+        return "Checking failed" if failed else "Not tested"
     if classified < EVIDENCE_MINIMUM:
         return "Limited classified evidence"
     rate = misconception / classified
@@ -85,6 +89,9 @@ def intervention_plan(pack, data, minutes, concept_id=None):
 
 def dashboard_view(db, round_, state, pack, provider_mode):
     data = include_submissions(db, round_.id, read_investigation(db, round_, pack))
+    reflections = list(db.scalars(select(Reflection.evidence).where(
+        Reflection.round_id == round_.id, Reflection.transcript.is_not(None),
+    )))
     concepts = []
     clusters = []
     catalog = {item.id: item for item in pack.concepts}
@@ -94,9 +101,10 @@ def dashboard_view(db, round_, state, pack, provider_mode):
             concept_id=key, assigned_unique=evidence.assigned, assessed_unique=evidence.classified,
             understood=evidence.understood, misconception=evidence.misconception, insufficient=evidence.insufficient,
             pending=evidence.pending, untested=data.joined - evidence.assigned,
+            processing=evidence.processing, failed=evidence.failed, skipped=evidence.skipped, expired=evidence.expired,
             misconception_rate=evidence.misconception / evidence.classified if evidence.classified else None,
             label=catalog[key].label, explanation=catalog[key].description,
-            status=concept_status(evidence.classified, evidence.misconception, evidence.pending, evidence.insufficient),
+            status=concept_status(evidence.classified, evidence.misconception, evidence.pending, evidence.insufficient, evidence.failed),
             prerequisite_support=evidence.hints,
         ))
         for identifier, people in sorted(evidence.clusters.items()):
@@ -123,7 +131,12 @@ def dashboard_view(db, round_, state, pack, provider_mode):
             **state.model_dump(), submitted_count=len(data.submitted),
             classified_participant_count=len(data.classified), pending_count=sum(row.pending for row in concepts),
             concepts_with_evidence=sum(row.assessed_unique > 0 for row in concepts),
-            supported_clusters=len(clusters), provider_mode=provider_mode,
+            supported_clusters=sum(item.evidence_strength == "SUPPORTED" for item in clusters),
+            cluster_count=len(clusters), submitted_attempt_count=data.attempts,
+            processing_count=sum(row.processing for row in concepts), failed_count=sum(row.failed for row in concepts),
+            finalizing=round_.status == "COMPLETE" and any(row.processing for row in concepts),
+            reflection_count=len(reflections), reflections_with_evidence=sum(bool(value) for value in reflections),
+            provider_mode=provider_mode,
         ),
         concepts=concepts, clusters=sorted(clusters, key=lambda item: (-item.count, item.concept_id, item.misconception_id)),
         recommendations=recommendations(pack, data), allocation_summary=summary,

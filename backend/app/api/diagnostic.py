@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from app.api.sessions import Service, Token
 from app.domain.errors import DomainError
@@ -11,7 +12,7 @@ from app.services.reassessment import comparison_view
 from app.schemas.topics import TopicPack
 from app.services.dashboard import dashboard_view, intervention_plan
 from app.services.investigation import read_investigation
-from app.schemas.diagnostic import Answer, AnswerResult, NextAssignment
+from app.schemas.diagnostic import Answer, AnswerResult, NextAssignment, ReflectionReceipt, ReflectionSubmission, StudentRecap
 from app.schemas.sessions import SessionCode, SessionInput
 from app.services.conversation import Conversation
 
@@ -36,11 +37,37 @@ async def submit_answer(code: SessionCode, round_id: UUID, assignment_id: UUID, 
         voice.authorize_access(request.headers.get("Origin", ""), invite, reasoning=True)
     else:
         reasoner = None
-    answer = await Conversation(sessions).answer(code, round_id, assignment_id, token, body, reasoner, voice)
+    conversation = Conversation(sessions)
+    if "respond-async" in request.headers.get("Prefer", "").split(","):
+        answer = await run_in_threadpool(conversation.reserve, code, round_id, assignment_id, token, body, 0,
+                                         "LLM" if reasoner else "RULE")
+    else:
+        answer = await conversation.answer(code, round_id, assignment_id, token, body, reasoner, voice)
     if answer.state == "PROCESSING":
         response.status_code = 202
         response.headers["Retry-After"] = "1"
     return answer
+
+
+@router.get("/assignments/{assignment_id}/attempts/{attempt_id}", response_model_exclude_none=True)
+def answer_receipt(code: SessionCode, round_id: UUID, assignment_id: UUID, attempt_id: UUID,
+                   token: Token, sessions: Service) -> AnswerResult:
+    return Conversation(sessions).receipt(code, round_id, assignment_id, attempt_id, token)
+
+
+@router.get("/student/recap")
+def student_recap(code: SessionCode, round_id: UUID, token: Token, sessions: Service) -> StudentRecap:
+    return Conversation(sessions).recap(code, round_id, token)
+
+
+@router.post("/reflection")
+def reflect(code: SessionCode, round_id: UUID, body: ReflectionSubmission, token: Token, sessions: Service) -> ReflectionReceipt:
+    return Conversation(sessions).reflect(code, round_id, token, body)
+
+
+@router.post("/reflection/skip")
+def skip_reflection(code: SessionCode, round_id: UUID, body: SessionInput, token: Token, sessions: Service) -> ReflectionReceipt:
+    return Conversation(sessions).reflect(code, round_id, token)
 
 
 @router.post("/assignments/{assignment_id}/skip", response_model_exclude_none=True)

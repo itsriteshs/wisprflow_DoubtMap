@@ -31,14 +31,37 @@ class AssignmentView(BaseModel):
 
 class NextAssignment(BaseModel):
     assignment: AssignmentView | None
-    state: Literal["ASSIGNED", "PROCESSING", "FOLLOWUP", "COMPLETE", "LOBBY"]
+    state: Literal["ASSIGNED", "PROCESSING", "FOLLOWUP", "COMPLETE", "LOBBY", "REFLECTION"]
     reason: str | None = None
 
 
 class AnswerResult(BaseModel):
-    state: Literal["FOLLOWUP", "COMPLETE", "PROCESSING"]
+    state: Literal["FOLLOWUP", "COMPLETE", "PROCESSING", "FAILED"]
     assignment: AssignmentView | None = None
     message: str
+    participant_complete: bool | None = None
+
+
+class RecapConcept(BaseModel):
+    concept_id: str
+    label: str
+    status: Literal["UNDERSTOOD", "MISCONCEPTION", "INSUFFICIENT", "UNTESTED", "FAILED"]
+    explanation: str | None = None
+    example: str | None = None
+
+
+class StudentRecap(BaseModel):
+    status: Literal["WAITING", "FINALIZING", "READY"]
+    concepts: list[RecapConcept] = Field(default_factory=list)
+
+
+class ReflectionSubmission(SessionInput):
+    submission_id: UUID
+    transcript: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class ReflectionReceipt(BaseModel):
+    saved: bool
 
 
 class Evidence(BaseModel):

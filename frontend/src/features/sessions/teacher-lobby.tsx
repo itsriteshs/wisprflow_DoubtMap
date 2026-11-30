@@ -13,9 +13,10 @@ import { isMisconceptionModel } from "./tcp-curves";
 import { ClassroomDashboard } from "./classroom-dashboard";
 import { ApiError } from "@/lib/api/client";
 import { sessionCode, sessionsApi } from "@/lib/api/sessions";
-import { joiningUrl, removeTeacherToken, useStoredToken } from "./browser-session";
+import { joiningUrl, removeTeacherToken, temporarySession, useStoredToken } from "./browser-session";
 import { card, Countdown, field, primary, secondary, SessionError, Workspace } from "./ui";
 import { TeacherCommand } from "./teacher-command";
+import { TeachingSummary } from "./teaching-summary";
 import { useSessionPoll } from "./use-session-poll";
 
 function Invitation({ code }: { code: string }) {
@@ -247,8 +248,10 @@ export function TeacherLobby({ code }: { code: string }) {
           <section className={`${card} session-live space-y-4`}>
             <h2 className="text-xl font-semibold">{sample.data.approved_graph.title}</h2>
             <p role="status" className="status-chip font-semibold">
-              {state.status === "LOBBY" ? "Lobby open" : state.status === "ACTIVE" ? "Assessment in progress" : "Assessment complete"}
+              {state.status === "LOBBY" ? "Lobby open" : state.status === "ACTIVE" ? "Assessment in progress"
+                : displayed?.state.finalizing ? "Finalizing responses" : "Assessment complete"}
             </p>
+            {temporarySession("teacher", code) && <p role="status">Browser storage is unavailable. Keep this tab open to manage the room.</p>}
             <p data-testid="participant-count">Participants joined <strong className="session-count block">{state.joined_count}</strong></p>
             <p>{sample.data.approved_graph.concepts.filter((item) => (state.kind === "INITIAL" ? sample.data.approved_graph.objective_ids : state.focus_concept_ids).includes(item.id)).map((item) => item.label).join(" · ")}</p>
             {state.expected_size !== null && <p>Expected classroom size {state.expected_size}</p>}
@@ -289,7 +292,7 @@ export function TeacherLobby({ code }: { code: string }) {
               focus={focus} onFocus={setFocus} />
           </div>
           {sample.data.comparison && <ReassessmentReport result={sample.data.comparison} graph={sample.data.approved_graph} />}
-          {state.kind === "INITIAL" && state.status === "COMPLETE" && (
+          {state.kind === "INITIAL" && state.status === "COMPLETE" && !sample.data.dashboard.state.finalizing && (
             <section className={`${card} space-y-3`}>
               <h2 className="text-xl font-semibold">Follow-up check</h2>
               {!reassessment ? <button className={secondary} type="button" onClick={() => previewReassessment()}>
@@ -377,6 +380,8 @@ export function TeacherLobby({ code }: { code: string }) {
                 <button type="submit" className={secondary} disabled={planBusy}>Get teaching plan</button>
               </form>
               <SessionError error={planError} retry={() => { void requestPlan(minutes); }} />
+              {displayed && <TeachingSummary key={displayed.state.round_id}
+                code={code} roundId={displayed.state.round_id} token={token} minutes={minutes} />}
               {planBusy && <p role="status">Preparing the teaching plan…</p>}
               {plan && (
                 <div className="space-y-3" role="region" aria-label="Teaching plan">
