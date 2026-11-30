@@ -1,0 +1,156 @@
+# Progress — actual state
+Phases 00 and 01 are verified. The owner accepted Phase 02 as engineering-complete and deferred its outstanding language and device checks to Phase 09.
+
+| Phase | Status | Commit / evidence | Manual gates |
+|---|---|---|---|
+| 00 Foundation | PASS | All F00 gates passed on Apple Silicon with Docker Desktop 4.54.0 and Compose 2.40.3 | Owner walkthrough available below |
+| 01 Sessions | PASS | All Phase 01 gates passed on Apple Silicon with Docker Desktop 4.54.0 and Compose 2.40.3 | Owner walkthrough available in README. Physical phone testing NOT RUN. |
+| 02 Voice | ENGINEERING COMPLETE | Owner accepted the implementation and automated gates | Language and physical-device acceptance deferred to Phase 09 |
+| 03 Teacher intent | ENGINEERING PASS | 76 backend tests, 10 frontend tests, 7 Chromium tests, and four live Groq intent requests | Authentic teacher microphone walkthrough NOT RUN |
+| 04 Diagnosis | NOT STARTED | | |
+| 05 Allocation | NOT STARTED | | |
+| 06 Dashboard | NOT STARTED | | |
+| 07 Simulation | NOT STARTED | | |
+| 08 Reassessment | NOT STARTED | | |
+| 09 Hardening | NOT STARTED | | |
+| 10 Release | NOT STARTED | | |
+
+For each phase append: timestamp, changes, actual commands and exit status, test counts, manual results/pending, provider mode, blockers, human actions, known limitations and next phase readiness.
+
+## 2026-11-29, Phase 00 Foundation
+
+Implemented the Next.js and Tailwind landing page, checked TypeScript client, bounded same-origin proxy, FastAPI readiness and capability APIs, Pydantic-validated TCP summary, and Alembic migration `0001_foundation`. PostgreSQL stores its data in the `db-data` named volume. The private persistence probe exercises SQLAlchemy writes and reads. Teacher and Student entry points show pending controls.
+
+| Command or check | Result |
+| --- | --- |
+| `docker compose config --quiet` | PASS, exit 0 |
+| `docker compose up -d --build` | PASS, exit 0 with no `.env` and AI settings unset |
+| `docker compose ps` and port inspection | PASS, all three services healthy, only `127.0.0.1:3000` published |
+| `curl -fsS http://localhost:3000/api/v1/health` | PASS, exit 0 and `{"status":"ok","db":"ok"}` |
+| `./scripts/test-backend.sh` | PASS, exit 0, 10 pytest cases and Alembic schema parity against isolated PostgreSQL |
+| `./scripts/test-frontend.sh` | PASS, exit 0, ESLint, TypeScript, 3 proxy tests and production build |
+| `./scripts/smoke.sh` | PASS, exit 0, fresh keyless stack, real home and proxied endpoints, migration, readiness loss and recovery, persisted row, isolated volume teardown |
+| Headless Chrome at 390 px | PASS, real status fetched, pending controls disabled, no horizontal overflow or browser/CORS errors. Blocking browser API requests showed the error state. **Check again** recovered when requests resumed. |
+| Temporary Git index, ignore checks and production npm audit | PASS, diff whitespace check clean, local secrets ignored, example tracked as a candidate, and npm reported zero production advisories |
+
+The smoke test read migration `0001_foundation` from PostgreSQL, committed probe `4b322238-0507-4a83-af9f-97c7936e32e3`, and checked that the UUID and creation timestamp matched after all services were recreated, including a different PostgreSQL container on the same volume. During the database outage, the proxied readiness endpoint returned HTTP 503 with `{"status":"unavailable","db":"unavailable"}`. The default stack had zero probe rows after the tests.
+
+Earlier frontend attempts failed on an ESLint 10 peer conflict and an inconsistent npm lockfile. The final runs used ESLint 9, compatible with the current Next.js lint plugins, and a clean lockfile generated with Docker's npm version. One earlier smoke run was interrupted by editing its shell script while it was executing. The complete rerun passed. ESLint 9 emits an install-time deprecation notice. Starlette emits a warning for its test-only HTTPX compatibility path.
+
+Mode is **KEYLESS** with provider calls deferred. No credentials, external accounts, or additional local software were needed on this machine. Native Linux x86, Safari, and physical mobile browsers were **NOT RUN**. This folder had no Git metadata. The diff was reviewed in a temporary index against the supplied kit, and no commit was made.
+
+For the owner walkthrough, open `http://localhost:3000/` in a local browser. Verify **Connected · Database ready**, **KEYLESS**, disabled speech-to-text and reasoning, and the pending Teacher and Student buttons. Click **Check again** and confirm the status returns. If the stack is stopped, run `docker compose up -d --build` from the repository root first. Phase 00 is ready for review before Phase 01 authorization.
+
+## 2026-11-29, Phase 01 Sessions
+
+Implemented a validated TCP topic pack and prerequisite preview, the teacher draft and persistent lobby, current-origin invitation link and QR, consent-based student joining, and synchronized server-authoritative rounds. Migration `0002_sessions` adds sessions, rounds, participants, round members and retired joining codes. Existing Phase 00 data is retained. PostgreSQL owns membership, deadlines and state transitions. Default mode is **KEYLESS**. Diagnostic questions and voice are pending.
+
+| Command or check | Result |
+| --- | --- |
+| `docker compose config --quiet` | PASS, exit 0 |
+| `docker compose up -d --build` | PASS, exit 0 with no `.env` and AI settings unset. Applied `0002_sessions` to the existing development volume. |
+| `docker compose ps` | PASS, all three containers healthy, only the frontend port published at `127.0.0.1:3000` |
+| `curl -fsS http://localhost:3000/api/v1/health` | PASS, exit 0 and `{"status":"ok","db":"ok"}` |
+| `./scripts/test-backend.sh` | PASS, exit 0, 35 pytest cases including 10 foundation tests. Alembic schema parity passed. |
+| `./scripts/test-frontend.sh` | PASS, exit 0, ESLint, TypeScript, 6 unit and proxy tests, and production build |
+| `./scripts/smoke.sh` | PASS, exit 0, keyless foundation regression, database outage HTTP 503, recovery, and persistence after container recreation |
+| `./scripts/test-e2e.sh` | PASS, exit 0, 2 Chromium Playwright tests in 25.7 seconds, including an actual backend restart with an active assessment |
+| Diff and npm production audit | PASS, whitespace check clean, ignore rules verified, no unrelated files, and zero npm production advisories |
+
+Playwright joined two isolated student contexts through a direct link and a manually entered code. It decoded the canvas QR and verified the clipboard URL. Teacher count progressed 0 → 1 → 2 and stayed at 1 when the first student refreshed. Both countdowns were within two seconds. The 120-second deadline, round ID, first student’s identity and count of 2 survived a real backend restart. Both students saw completion after teacher end. Student requests to read teacher state, start, end or delete returned 403. A completed-round restart returned 409. The second test covered unknown codes, network retry and deleted-session feedback. Backend tests exercised deadline expiry and retention with an injected clock and real PostgreSQL.
+
+Initial frontend type checking exposed a generic HTTP 204 handling error, which was fixed. The first Playwright run found that Next.js adds a second alert used for route announcements. The test now scopes alerts to the main workspace. Final gates passed. The existing Starlette test-only HTTPX deprecation warning remains.
+
+The Phase 00 source was uncommitted in the workspace. Before editing, a local Git checkpoint was saved at `../DoubtMap-phase00-checkpoint.bCzWvc` with commit `47e6a8b`. The Phase 01 diff was reviewed against it. Tests used isolated Compose projects and volumes, then removed them. The default development stack was left running and contained zero session records after verification.
+
+No provider keys, external accounts or additional local installations were needed. Physical phones, Safari and native Linux x86 were **NOT RUN**. No public tunnel was opened. The owner can follow [the README walkthrough](../README.md#try-a-classroom-session). Phase 01 is ready for review before Phase 02 authorization.
+
+## 2026-11-29, Phase 02 Voice
+
+This records the implementation handoff state on 2026-11-29. Follow-up live acceptance results are recorded in the 2026-11-30 entry below.
+
+Implemented intentional browser recording, bounded same-origin multipart upload, FastAPI audio decoding and role/deadline validation, Groq transcriptions, explicit transcript editing/confirmation, text fallback, and browser speech synthesis. The teacher draft stores the confirmed instruction in its local state. The active student round shows a labelled practice check with no assessment result. PostgreSQL remains at revision `0002_sessions`.
+
+| Command or gate | Result |
+| --- | --- |
+| `docker compose config --quiet` | PASS, exit 0 |
+| `docker compose up -d --build` and `docker compose ps` | PASS, all three services healthy on Apple Silicon. The frontend remains bound to loopback. |
+| `curl -fsS http://localhost:3000/api/v1/health` | PASS, `{"status":"ok","db":"ok"}` |
+| `curl -fsS http://localhost:3000/api/v1/capabilities` | PASS, existing key and both model settings present, `stt_verified=false`, `voice_access=GUARD_NOT_CONFIGURED`. Isolated default configuration reports KEYLESS. |
+| `./scripts/test-backend.sh` | PASS, 67 tests including 32 voice cases. WebM/Opus, fragmented MP4/AAC and WAV fixtures decoded successfully. The Groq transport tests use stubs. |
+| `./scripts/test-frontend.sh` | PASS, lint, type check, nine tests and production build |
+| `./scripts/smoke.sh` | PASS, isolated startup with no env file or provider key, health/outage recovery and persistence |
+| `./scripts/test-e2e.sh` | PASS, five Chromium tests. The two Phase 01 tests and keyless fallback passed. Two voice tests used a synthetic Chromium microphone and a Groq stub behind the real proxy and FastAPI upload route. |
+| `./scripts/check-provider` | PASS. Live Groq request authenticated and both configured models were listed. |
+| Structured completion, live Groq transcription, and real microphone | NOT RUN. No completion or audio was sent to the provider. |
+| English, Hindi, Tamil, Hinglish, Tanglish, Safari microphone and physical phone | NOT RUN. Safari Remote Automation was disabled when checked. |
+
+The browser fixture verified permission denial and recovery, cancellation and ended tracks, 20-second auto-stop, edited confirmation, TTS cancellation before recording, active student upload and microphone shutdown without a late upload at deadline. Backend tests verified oversized streamed and truncated multipart cleanup, scope enforcement before provider use, rejection of late responses, rate/concurrency limits, retry-after enforcement, and safe provider failure responses. The runtime frontend had neither credential setting, the production backend excluded the provider fixture, and PostgreSQL had zero audio or transcript columns. Local controls do not determine Groq retention.
+
+During development an incomplete multipart test identified an unclosed partial upload buffer. The parser now closes it on incomplete input. The Playwright fixture needed its own Python path and Chromium fake-device permission flags. The final runs passed. The existing Starlette test-only HTTPX deprecation warning remains.
+
+Phase 01 was rechecked before editing. Its source snapshot is in the separate local Git checkpoint `../DoubtMap-phase01-checkpoint.dmBLCz`, commit `f8719b0`. The phase diff was checked for whitespace, raw media, local environment files, and key-like strings. Existing provider settings and the Compose binding were preserved. No tunnel was opened.
+
+The local voice invite code was generated in the ignored `.env`; the owner can retrieve it there without sharing it. `PUBLIC_AI_ENABLED=false` remains set. Phase 03 remains pending.
+
+## 2026-11-30, Phase 02 live acceptance
+
+Configured the ignored local `.env` with `AI_ENABLED=true`, `PUBLIC_AI_ENABLED=false`, and a cryptographically random `AI_INVITE_CODE`. Preserved the existing Groq API key, set `.env` mode to `0600`, verified Git ignores it and the Docker build contexts exclude `.env` files, and recreated the backend. Frontend runtime environment inspection found no Groq key, invite, API-key or secret environment variables. Existing limits remain 2 concurrent requests, 15 per minute and 150 per day. The application remains bound to `127.0.0.1:3000`. No tunnel was opened.
+
+| Check | Result |
+| --- | --- |
+| `docker compose config --quiet` | PASS, exit 0 |
+| `docker compose up -d --build` | PASS, exit 0, startup migration check completed at existing revision `0002_sessions` |
+| `docker compose ps` | PASS, database, backend and frontend healthy |
+| `curl -fsS http://localhost:3000/api/v1/health` | PASS, database ready |
+| `./scripts/check-provider` | PASS, configured speech and reasoning models listed |
+| `./scripts/check-provider --structured` | PASS, strict structured JSON response validated by Pydantic provider-check schema |
+| Actual structured diagnostic request using `openai/gpt-oss-20b` | PASS on retry at 0.73 s, strict JSON validated against a Pydantic schema and `slow_start` verified against approved concept IDs. The initial 300-token request returned provider `json_validate_failed`; increasing the bounded response allowance to 700 tokens resolved it. No model or application contract was changed. |
+| Synthetic English speech through Next.js proxy and Groq | PASS, 0.54 s, transcript preserved the full intended sentence and technical terms, confirmation required, no uncertainty flags |
+| Synthetic Tanglish speech through Next.js proxy and Groq | PASS with transcription quality limitation, 0.30 s, `cwnd`, threshold and increase/linear terms remained recognizable with phonetic transliteration errors, confirmation required |
+| Synthetic Hinglish speech through Next.js proxy and Groq | PASS with minor text variation, 0.27 s, mixed Hindi/English meaning and technical terms preserved, confirmation required |
+| Synthetic Hindi speech through Next.js proxy and Groq | PASS with transliterated technical terms, 0.27 s, meaning preserved, confirmation required |
+| Synthetic Tamil speech through Next.js proxy and Groq | FAIL for content accuracy, 0.29 s, the response was materially inaccurate despite reporting Tamil. The installed `Vani` voice generated a sample, but this result is not accepted as a successful language-quality check. |
+| Final current-stack synthetic English transcription | PASS, HTTP 200 in 1.67 s, exact intended meaning and technical terms, confirmation required. The running backend now reports `stt_verified=true`. |
+| Real-provider Chromium teacher workflow with synthetic microphone audio | PASS, HTTP 200, teacher transcript edited and confirmed, manual topic and duration remained unchanged, no uncaught browser errors. Per-request browser latency was not captured. |
+| Real-provider Chromium student workflow with synthetic microphone audio | PASS, HTTP 200, independent participant joined the real session, confirmed the scoped practice transcript, response contained only transcript metadata, and no outcome/diagnosis API was called. Per-request browser latency was not captured. |
+| `./scripts/test-backend.sh` | PASS, 67 tests, including foundation, sessions, audio formats, input limits, roles, deadlines and provider failures |
+| `./scripts/test-frontend.sh` | PASS, lint, TypeScript, 9 unit tests and production build |
+| `./scripts/smoke.sh` | PASS, isolated keyless stack, outage/recovery and persistence after container recreation |
+| `./scripts/test-e2e.sh` | PASS, 5 Chromium tests. Three session/keyless tests and two recorder tests using synthetic microphone input and the explicitly test-only provider stub. |
+| Playwright WebKit on Linux at 390 px | PASS for page load and responsive overflow check with no browser errors. This WebKit build reports `MediaRecorder` unavailable, so it did not test audio capture. |
+| Authentic human microphone, physical Safari/iPhone, language recordings by consenting speakers | NOT RUN, require the owner's physical interaction, microphone permission and authentic speech |
+
+The live synthetic language requests used only the normal same-origin proxy and the configured Groq provider, within local limits. Temporary audio was deleted after each test. The actual Chromium workflow also used temporary synthetic WAV audio through the browser microphone fixture. A first one-off browser run had a test assertion that matched static explanatory copy containing the word “diagnosis”; the assertion was narrowed to verify the actual response schema and API calls, and the rerun passed. The browser runner's initial module lookup was corrected by resolving Playwright from its installed test image path. No application code bug was found or changed during this acceptance run. Existing automated backend tests still emit the Starlette/HTTPX test-only deprecation warning.
+
+The default keyless mode was verified again by the isolated smoke test. No billing was enabled and no credits were purchased. The configured local stack is running with all three containers healthy. Chrome is open at [the teacher workspace](http://localhost:3000/teacher/new), ready for the owner to enter the code from `.env`, approve the microphone prompt if shown, and say “Check slow start and congestion avoidance for two minutes.” The owner should review the transcript, correct it if needed, and confirm it. Safari Remote Automation and physical device testing remain **NOT RUN**. Phase 03 has not started.
+
+
+### Phase 02 checks deferred to Phase 09
+
+- Synthetic Tamil transcription accuracy **FAIL**.
+- Synthetic Tanglish transliteration was imperfect.
+- Authentic multilingual human recordings **NOT RUN**.
+- Physical Safari and iPhone recording **NOT RUN**.
+
+## 2026-11-30, Phase 03 Teacher intent
+
+Confirmed teacher transcripts now flow through `POST /api/v1/teacher/intent`. Groq GPT-OSS 20B uses strict structured output. Pydantic and server-side validation check the result against approved packs, fields, and the current classroom state. Basic text parsing and manual controls work without provider credentials. The browser applies edits to the existing draft and shows its prerequisites and approved initial questions. Explicit confirmation calls the existing lobby creation and round-start endpoints. PostgreSQL remains at revision `0002_sessions`.
+
+The live probe sent four confirmed sample transcripts through the normal proxy and reasoning endpoint. It received `CREATE_DRAFT` with both TCP objectives at 120 seconds in 0.79 s, `MODIFY_DRAFT` with only the 180-second change in 0.85 s, `CONFIRM_DRAFT` in 0.85 s, and authenticated `START_ROUND` in 0.76 s. The temporary room remained in the lobby with its deadline unset after parsing, then was deleted. An earlier probe exposed a create-versus-edit classification error on an empty draft. The server now derives that distinction from the validated draft context.
+
+The student recorder regression exposed a stale recording timer when polling refreshed the browser's deadline estimate. The current round deadline now cancels recording independently of the 20-second clip timer. An earlier browser run also exposed assertions that assumed the old Phase 02 draft behavior or missed the punctuation in the student status. Both were corrected to check the intended visible behavior.
+
+The Phase 03 human microphone walkthrough is in the [README](../README.md#create-an-assessment-with-voice-commands). It remains **NOT RUN**. Phase 02 speech benchmarking and the deferred device and language tests were left for Phase 09 as authorized.
+
+| Command or gate | Result |
+| --- | --- |
+| `docker compose config --quiet`, `docker compose up -d --build --wait`, `docker compose ps`, and proxied health | PASS. Frontend, backend, and PostgreSQL healthy at `localhost:3000`. |
+| `./scripts/test-backend.sh` | PASS. 76 tests and Alembic schema parity. The existing test-only Starlette/HTTPX warning remains. |
+| `./scripts/test-frontend.sh` | PASS. Lint, type checking, 10 unit tests, and production build. |
+| `./scripts/smoke.sh` | PASS. Fresh isolated keyless startup, migration, outage recovery, and persistence. |
+| `./scripts/test-e2e.sh` | PASS. 7 Chromium tests after the recorder fix. The two Phase 03 scenarios covered keyless text and synthetic microphone input with the isolated transcription fixture. Both checked 120 → 180 seconds, preserved objectives, prerequisite and question previews, one lobby create request despite a double click, QR and join link, explicit start confirmation, and a synchronized student timer. |
+| Live Groq GPT-OSS 20B intent | PASS. Four genuine application requests with the results above. |
+| Secrets and working tree review | PASS. Local `.env` remains ignored, no key or invite configured in the frontend runtime, no candidate audio or key artifacts, and changed files checked against the pre-phase snapshot. |
+
+The local services remain running in guarded AI-enabled mode. Suggested checkpoint message is `feat: implement teacher voice-to-assessment intent`.

@@ -1,0 +1,15 @@
+**
+!package.json
+!package-lock.json
+!src
+!src/**
+!tests
+!tests/**
+!next.config.ts
+!eslint.config.mjs
+!postcss.config.mjs
+!tsconfig.json
+**/.env*
+**/*.pem
+**/*.key
+**/.DS_Store

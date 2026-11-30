@@ -1,0 +1,15 @@
+# Phase 09 — Hardening, second topic, language verification, UI polish
+
+Goal: improve only after working feedback loop. Do not introduce unrelated features. Time-box; release-critical issues first.
+
+## Implement (ordered)
+1. Fix cross-device failures: responsive layouts at 375px/desktop, touch targets, keyboard access, clear timer/voice permissions, visible status, empty/loading/error states, browser TTS locale handling. Test actual iPhone Safari + desktop. Retry/resume on network failure, stop audio tracks, no double submits, poll backoff. Show modes keyless/full/degraded; no fake live evidence.
+2. Privacy and abuse gates: session deletion cascades; 24h retention and periodic/startup cleanup; no raw audio stored or logged, sanitized confirmed transcript text, teacher aggregate-only responses, scoped tokens, rate limiting/caps, error scrubbing, security headers and input bounds, no public full AI without safe guard. Audit `.env` ignored and build not embedding secrets. Implement public AI invite guard if needed for a deliberately exposed full demo; otherwise deploy keyless public and use trusted local full mode. For invite guard issue signed/opaque short-lived scoped server session after code check; never forward invite/code/token to provider. Apply guard to all inference endpoints, not UI only. Global budget conservative, 429 handled. No production-security claim.
+3. Language content: reviewed Tamil/Hindi localized TCP question/followup variants; support Tanglish/Hinglish via approved mixed language prompts or validated translations, transcript confirmation. Test actual speech and device voices; document failures. Do not claim accuracy unsupported. If time allows, add Newton topic pack through data only; same session/diagnostic/scheduler/dashboard/reassessment engine. Teacher can select via voice or manual; test second topic independently. No unvalidated graph generation.
+4. Polish coherent branding (DoubtMap, Giving Every Classroom a Collective Voice), landing, teacher workspace, graph legend, student one-question mic experience. No disconnected redesign or extra auth/marketing pages. Do not change contracts to match visuals. Re-run complete regressions.
+
+## Gate
+Standard scripts + full E2E; retention deletion with fake clock, no leaked teacher data, input cap, provider limit and guard tests, reload/retry. Desktop Chrome/Safari and iPhone HTTPS manual tests: actual mic, permission denied, audio type, TTS language, 3–6 consenting real users within rate limits. Language matrix in TEST_RELEASE record pass/fail/pending; no fabricated precision/recall. Newton pack validated DAG, different misconception, actual diagnosis/reassessment if implemented. If time shortage defer Newton/localized voice polish, document exactly what works. Clean keyless startup still passes.
+
+## Human actions
+No required new account. For phone HTTPS follow SETUP.md; if using tunnel ensure protected full AI or keyless and close after test. Ask volunteers to consent, verify browser language/voice availability. Check visual UI yourself; Codex cannot claim actual hardware results unless tested. Stop.

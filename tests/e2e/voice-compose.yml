@@ -1,0 +1,9 @@
+# Only used by the isolated E2E project.
+services:
+  backend:
+    build:
+      target: test
+    environment:
+      PYTHONPATH: /app/backend
+      DOUBTMAP_TEST_INVITE: ${DOUBTMAP_TEST_INVITE:?Missing test fixture code}
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn voice_fixture_server:app --app-dir /app/backend/tests --host 0.0.0.0 --port 8000 --no-access-log"]

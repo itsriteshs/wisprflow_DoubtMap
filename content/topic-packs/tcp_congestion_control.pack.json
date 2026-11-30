@@ -1,0 +1,531 @@
+{
+  "id": "tcp_congestion_control",
+  "title": "TCP congestion control",
+  "description": "How TCP adjusts its congestion window as it probes for capacity and responds to loss.",
+  "version": 1,
+  "concepts": [
+    {
+      "id": "cwnd",
+      "label": "Congestion window",
+      "description": "The sender's congestion-control limit on outstanding data.",
+      "required_reasoning": [
+        "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
+      ],
+      "prerequisite_ids": []
+    },
+    {
+      "id": "threshold",
+      "label": "Slow-start threshold",
+      "description": "The boundary used to select the window growth regime.",
+      "required_reasoning": [
+        "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
+      ],
+      "prerequisite_ids": []
+    },
+    {
+      "id": "slow_start",
+      "label": "Slow start",
+      "description": "Rapid congestion-window growth below the slow-start threshold.",
+      "required_reasoning": [
+        "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
+      ],
+      "prerequisite_ids": [
+        "cwnd",
+        "threshold"
+      ]
+    },
+    {
+      "id": "loss",
+      "label": "Packet loss",
+      "description": "A congestion signal used by classic TCP recovery.",
+      "required_reasoning": [
+        "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
+      ],
+      "prerequisite_ids": []
+    },
+    {
+      "id": "avoidance",
+      "label": "Congestion avoidance",
+      "description": "Cautious additive congestion-window growth in the no-loss model.",
+      "required_reasoning": [
+        "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."
+      ],
+      "prerequisite_ids": [
+        "cwnd",
+        "threshold",
+        "slow_start"
+      ]
+    }
+  ],
+  "speech_terms": [
+    "TCP",
+    "cwnd",
+    "congestion window",
+    "ssthresh",
+    "slow start",
+    "congestion avoidance",
+    "packet loss",
+    "round-trip time",
+    "threshold"
+  ],
+  "source_refs": [
+    {
+      "id": "rfc5681",
+      "url": "https://www.rfc-editor.org/rfc/rfc5681"
+    }
+  ],
+  "edges": [
+    {
+      "from": "cwnd",
+      "to": "slow_start",
+      "rationale": "Identify the sender window before describing how its size changes.",
+      "source_ref": "rfc5681"
+    },
+    {
+      "from": "cwnd",
+      "to": "avoidance",
+      "rationale": "Identify the variable whose additive growth is being explained.",
+      "source_ref": "rfc5681"
+    },
+    {
+      "from": "threshold",
+      "to": "slow_start",
+      "rationale": "Identify the boundary before explaining when rapid growth stops.",
+      "source_ref": "rfc5681"
+    },
+    {
+      "from": "threshold",
+      "to": "avoidance",
+      "rationale": "Use the boundary to choose the applicable growth regime.",
+      "source_ref": "rfc5681"
+    },
+    {
+      "from": "slow_start",
+      "to": "avoidance",
+      "rationale": "Compare the two growth patterns to explain the transition.",
+      "source_ref": "rfc5681"
+    }
+  ],
+  "questions": [
+    {
+      "id": "cwnd_initial",
+      "concept_id": "cwnd",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "What is the sender's congestion window used for?"
+      },
+      "rubric": [
+        "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
+      ],
+      "misconception_ids": [
+        "CWND_EQUALS_RWND"
+      ],
+      "followup_ids": [
+        "cwnd_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "cwnd_followup",
+      "concept_id": "cwnd",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "Would a change in network conditions affect cwnd if the receiver keeps advertising the same window?"
+      },
+      "rubric": [
+        "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
+      ],
+      "misconception_ids": [
+        "CWND_EQUALS_RWND"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "cwnd_reassess",
+      "concept_id": "cwnd",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "A receiver advertises plenty of space. What sender limit could still fall during congestion?"
+      },
+      "rubric": [
+        "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
+      ],
+      "misconception_ids": [
+        "CWND_EQUALS_RWND"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "threshold_initial",
+      "concept_id": "threshold",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "What role does ssthresh play in choosing a growth pattern?"
+      },
+      "rubric": [
+        "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
+      ],
+      "misconception_ids": [
+        "THRESHOLD_CAP",
+        "THRESHOLD_LOSS_ONLY"
+      ],
+      "followup_ids": [
+        "threshold_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "threshold_followup",
+      "concept_id": "threshold",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "If the sender reaches a threshold of 16 with no packet loss, what can happen to cwnd afterward?"
+      },
+      "rubric": [
+        "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
+      ],
+      "misconception_ids": [
+        "THRESHOLD_CAP",
+        "THRESHOLD_LOSS_ONLY"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "threshold_reassess",
+      "concept_id": "threshold",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "Suppose cwnd and ssthresh both equal 8. Describe the following growth without loss."
+      },
+      "rubric": [
+        "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
+      ],
+      "misconception_ids": [
+        "THRESHOLD_CAP",
+        "THRESHOLD_LOSS_ONLY"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "slow_start_initial",
+      "concept_id": "slow_start",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "How does cwnd usually change in slow start, and what can end that growth pattern?"
+      },
+      "rubric": [
+        "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
+      ],
+      "misconception_ids": [
+        "SS_LOSS_ONLY",
+        "SS_LINEAR"
+      ],
+      "followup_ids": [
+        "slow_start_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "slow_start_followup",
+      "concept_id": "slow_start",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "The window has reached ssthresh without loss. Predict the growth over the next round trip."
+      },
+      "rubric": [
+        "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
+      ],
+      "misconception_ids": [
+        "SS_LOSS_ONLY",
+        "SS_LINEAR"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "slow_start_reassess",
+      "concept_id": "slow_start",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "Start with cwnd 2 and ssthresh 8. Explain the window changes through three loss-free round trips."
+      },
+      "rubric": [
+        "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
+      ],
+      "misconception_ids": [
+        "SS_LOSS_ONLY",
+        "SS_LINEAR"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "loss_initial",
+      "concept_id": "loss",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "What might a sender infer when it detects a missing packet?"
+      },
+      "rubric": [
+        "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
+      ],
+      "misconception_ids": [
+        "LOSS_RECEIVER_ONLY"
+      ],
+      "followup_ids": [
+        "loss_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "loss_followup",
+      "concept_id": "loss",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "Could a packet be lost while the receiver still has available buffer space?"
+      },
+      "rubric": [
+        "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
+      ],
+      "misconception_ids": [
+        "LOSS_RECEIVER_ONLY"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "loss_reassess",
+      "concept_id": "loss",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "A router queue drops packets while the receiver has space. How might the sender interpret the loss?"
+      },
+      "rubric": [
+        "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
+      ],
+      "misconception_ids": [
+        "LOSS_RECEIVER_ONLY"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "avoidance_initial",
+      "concept_id": "avoidance",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "Describe how cwnd grows during congestion avoidance."
+      },
+      "rubric": [
+        "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."
+      ],
+      "misconception_ids": [
+        "CA_DOUBLING"
+      ],
+      "followup_ids": [
+        "avoidance_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "avoidance_followup",
+      "concept_id": "avoidance",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "With cwnd 16 already above the threshold, what would you expect after a round trip in the no-loss model?"
+      },
+      "rubric": [
+        "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."
+      ],
+      "misconception_ids": [
+        "CA_DOUBLING"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "avoidance_reassess",
+      "concept_id": "avoidance",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "Start at cwnd 10 with a threshold of 8. Describe the trend across the next few round trips."
+      },
+      "rubric": [
+        "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."
+      ],
+      "misconception_ids": [
+        "CA_DOUBLING"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    }
+  ],
+  "misconceptions": [
+    {
+      "id": "CWND_EQUALS_RWND",
+      "concept_id": "cwnd",
+      "description": "Equates the congestion window and the advertised receiver window.",
+      "positive_evidence": [
+        "Says cwnd is the receiver's buffer limit."
+      ],
+      "counterevidence": [
+        "Distinguishes sender congestion control from receiver flow control."
+      ],
+      "followup_question_ids": [
+        "cwnd_followup"
+      ],
+      "intervention_id": "review_cwnd"
+    },
+    {
+      "id": "THRESHOLD_CAP",
+      "concept_id": "threshold",
+      "description": "Treats ssthresh as a permanent cap.",
+      "positive_evidence": [
+        "Says cwnd cannot increase beyond ssthresh."
+      ],
+      "counterevidence": [
+        "Says cwnd can grow beyond the threshold."
+      ],
+      "followup_question_ids": [
+        "threshold_followup"
+      ],
+      "intervention_id": "review_threshold"
+    },
+    {
+      "id": "THRESHOLD_LOSS_ONLY",
+      "concept_id": "threshold",
+      "description": "Says reaching ssthresh cannot change growth without a loss.",
+      "positive_evidence": [
+        "Says growth changes only after a loss despite reaching ssthresh."
+      ],
+      "counterevidence": [
+        "Explains the no-loss growth change at the threshold."
+      ],
+      "followup_question_ids": [
+        "threshold_followup"
+      ],
+      "intervention_id": "review_threshold"
+    },
+    {
+      "id": "SS_LOSS_ONLY",
+      "concept_id": "slow_start",
+      "description": "Extends slow start beyond the threshold until loss.",
+      "positive_evidence": [
+        "Says cwnd still doubles after the threshold until a loss."
+      ],
+      "counterevidence": [
+        "Explains that the growth regime changes at the threshold without loss."
+      ],
+      "followup_question_ids": [
+        "slow_start_followup"
+      ],
+      "intervention_id": "review_slow_start"
+    },
+    {
+      "id": "SS_LINEAR",
+      "concept_id": "slow_start",
+      "description": "Models slow start as fixed increments.",
+      "positive_evidence": [
+        "Says slow start adds a fixed amount to cwnd every RTT."
+      ],
+      "counterevidence": [
+        "Explains the approximate doubling below the threshold."
+      ],
+      "followup_question_ids": [
+        "slow_start_followup"
+      ],
+      "intervention_id": "review_slow_start"
+    },
+    {
+      "id": "LOSS_RECEIVER_ONLY",
+      "concept_id": "loss",
+      "description": "Attributes every loss to an overflowing receiver buffer.",
+      "positive_evidence": [
+        "Claims a full receiver buffer is necessary for packet loss."
+      ],
+      "counterevidence": [
+        "Explains loss elsewhere on the network, such as a router queue."
+      ],
+      "followup_question_ids": [
+        "loss_followup"
+      ],
+      "intervention_id": "review_loss"
+    },
+    {
+      "id": "CA_DOUBLING",
+      "concept_id": "avoidance",
+      "description": "Applies slow-start doubling to congestion avoidance.",
+      "positive_evidence": [
+        "Says cwnd doubles each RTT in congestion avoidance."
+      ],
+      "counterevidence": [
+        "Describes cautious approximate additive growth."
+      ],
+      "followup_question_ids": [
+        "avoidance_followup"
+      ],
+      "intervention_id": "review_avoidance"
+    }
+  ],
+  "interventions": [
+    {
+      "id": "review_cwnd",
+      "concept_ids": [
+        "cwnd"
+      ],
+      "explanation": "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window.",
+      "steps": [
+        "Compare the sender's congestion limit with the receiver's advertised flow-control limit."
+      ],
+      "estimated_minutes": 2
+    },
+    {
+      "id": "review_threshold",
+      "concept_ids": [
+        "threshold"
+      ],
+      "explanation": "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it.",
+      "steps": [
+        "Trace cwnd from below the threshold to beyond it and name the growth regime at each step."
+      ],
+      "estimated_minutes": 2
+    },
+    {
+      "id": "review_slow_start",
+      "concept_ids": [
+        "slow_start"
+      ],
+      "explanation": "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior.",
+      "steps": [
+        "Sketch several round trips below the threshold and compare them with the first round trip at the threshold."
+      ],
+      "estimated_minutes": 2
+    },
+    {
+      "id": "review_loss",
+      "concept_ids": [
+        "loss"
+      ],
+      "explanation": "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space.",
+      "steps": [
+        "Draw a sender, a congested router, and a receiver with spare buffer space. Identify where a packet can be discarded."
+      ],
+      "estimated_minutes": 2
+    },
+    {
+      "id": "review_avoidance",
+      "concept_ids": [
+        "avoidance"
+      ],
+      "explanation": "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start.",
+      "steps": [
+        "Compare sequences of window sizes during slow start and congestion avoidance and explain the difference."
+      ],
+      "estimated_minutes": 2
+    }
+  ]
+}

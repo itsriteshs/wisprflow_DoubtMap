@@ -1,0 +1,335 @@
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from hmac import compare_digest
+from secrets import choice
+from uuid import UUID, uuid4
+import re
+
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.database import engine
+from app.domain.errors import DomainError
+from app.models.sessions import ClassroomSession, Participant, RetiredSessionCode, Round, RoundMember
+from app.repositories import sessions as repository
+from app.schemas.sessions import CreateSession, JoinSession, JoinedSession, RoundState, StudentRoundState, StudentSession, TeacherSession
+from app.schemas.topics import TopicPack
+from app.services.topics import approved_graph
+
+
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+CAPABILITY = re.compile(r"[ts]_[0-9a-f]{64}")
+
+
+def new_code() -> str:
+    return "".join(choice(CODE_ALPHABET) for _ in range(8))
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def token_hash(token: str) -> str:
+    return sha256(token.encode("ascii")).hexdigest()
+
+
+def expired_session() -> DomainError:
+    return DomainError(410, "SESSION_GONE", "This classroom session has expired or was deleted.")
+
+
+def invalid_capability() -> DomainError:
+    return DomainError(
+        401, "INVALID_CAPABILITY", "This browser does not have access to that session.",
+        {"WWW-Authenticate": "Bearer"},
+    )
+
+
+def wrong_scope() -> DomainError:
+    return DomainError(403, "CAPABILITY_SCOPE", "This credential cannot be used for that role or session.")
+
+
+class SessionService:
+    def __init__(
+        self, packs: Mapping[str, TopicPack], *, clock: Callable[[], datetime] = utc_now,
+        code_factory: Callable[[], str] = new_code,
+    ) -> None:
+        self.packs = packs
+        self.clock = clock
+        self.code_factory = code_factory
+        self.retention = timedelta(hours=settings.data_retention_hours)
+
+    def create(self, body: CreateSession) -> TeacherSession:
+        digest = token_hash(body.teacher_token.get_secret_value())
+        with Session(engine) as db, db.begin():
+            existing = repository.session_by_teacher(db, digest)
+            if existing:
+                return self._replay_creation(db, existing, body)
+            pack = self.packs.get(body.topic_id)
+            if pack is None:
+                raise DomainError(404, "TOPIC_NOT_FOUND", "This topic is unavailable.")
+            try:
+                graph = approved_graph(pack, body.objective_ids)
+            except ValueError as error:
+                raise DomainError(400, "INVALID_OBJECTIVES", "Select objectives from the chosen topic.") from error
+
+            for _ in range(12):
+                now = self.clock()
+                classroom = repository.insert_session(db, {
+                    "id": uuid4(), "code": self.code_factory(), "teacher_token_hash": digest,
+                    "pack_snapshot": pack.model_dump(mode="json", by_alias=True),
+                    "objective_ids": list(graph.objective_ids), "created_at": now,
+                    "updated_at": now, "expires_at": now + self.retention,
+                })
+                if classroom is None:
+                    existing = repository.session_by_teacher(db, digest)
+                    if existing:
+                        return self._replay_creation(db, existing, body)
+                    continue
+                # Check after insert. If a classroom with this code was just removed,
+                # its deletion and tombstone commit before the insert can succeed.
+                retired = db.get(RetiredSessionCode, classroom.code)
+                if retired is not None and retired.expires_at > now:
+                    db.delete(classroom)
+                    db.flush()
+                    continue
+
+                current = Round(
+                    id=uuid4(), session_id=classroom.id, number=1, kind="INITIAL",
+                    created_at=now, status="LOBBY", version=1,
+                    focus_concept_ids=[concept.id for concept in graph.concepts],
+                    duration_seconds=body.duration_seconds, expected_size=body.expected_size,
+                )
+                db.add(current)
+                classroom.current_round_id = current.id
+                return TeacherSession(
+                    code=classroom.code, round_state=self._teacher_round(db, current, now),
+                    approved_graph=graph,
+                )
+        raise DomainError(503, "CODE_UNAVAILABLE", "Could not generate a session code. Try again.")
+
+    def _replay_creation(self, db: Session, classroom: ClassroomSession, body: CreateSession) -> TeacherSession:
+        now = self.clock()
+        self._ensure_retained(classroom, now)
+        current = db.get(Round, classroom.current_round_id)
+        if (
+            classroom.pack_snapshot["id"] != body.topic_id
+            or set(classroom.objective_ids) != set(body.objective_ids)
+            or current.duration_seconds != body.duration_seconds
+            or current.expected_size != body.expected_size
+        ):
+            raise DomainError(409, "CREATE_CONFLICT", "This creation credential is tied to a different draft.")
+        self._resolve_deadline(classroom, current, now)
+        return self._teacher_view(db, classroom, current, now)
+
+    @contextmanager
+    def _session(self, code: str) -> Iterator[tuple[Session, ClassroomSession, datetime]]:
+        with Session(engine) as db, db.begin():
+            classroom = repository.session_by_code(db, code)
+            now = self.clock()
+            if classroom is None:
+                retired = db.get(RetiredSessionCode, code)
+                if retired and retired.expires_at > now:
+                    raise expired_session()
+                raise DomainError(404, "SESSION_NOT_FOUND", "No classroom session has that code.")
+            self._ensure_retained(classroom, now)
+            yield db, classroom, now
+
+    @staticmethod
+    def _ensure_retained(classroom: ClassroomSession, now: datetime) -> None:
+        if classroom.expires_at <= now:
+            raise expired_session()
+
+    def join(self, code: str, body: JoinSession) -> JoinedSession:
+        digest = token_hash(body.participant_token.get_secret_value())
+        with self._session(code) as (db, classroom, now):
+            participant = repository.participant_by_token(db, digest)
+            if participant is not None and participant.session_id != classroom.id:
+                raise wrong_scope()
+
+            current = db.get(Round, classroom.current_round_id)
+            self._resolve_deadline(classroom, current, now)
+            if participant is None:
+                if current.status == "COMPLETE":
+                    raise DomainError(409, "ROUND_COMPLETE", "This assessment has already ended.")
+                participant = repository.insert_participant(db, {
+                    "id": uuid4(), "session_id": classroom.id, "token_hash": digest,
+                    "language": body.language, "created_at": now, "last_seen_at": now,
+                })
+                if participant is None:
+                    # The same credential raced to join a different session.
+                    raise wrong_scope()
+                db.add(RoundMember(
+                    round_id=current.id, participant_id=participant.id,
+                    session_id=classroom.id, joined_at=now,
+                ))
+                self._touch(classroom, current, now)
+            else:
+                self._note_seen(participant, now)
+
+            return JoinedSession(participant_id=participant.id, round_state=self._student_round(current, now))
+
+    def teacher_state(self, code: str, token: str) -> TeacherSession:
+        with self._session(code) as (db, classroom, now):
+            self._authorize(db, classroom, token, "teacher")
+            current = db.get(Round, classroom.current_round_id)
+            self._resolve_deadline(classroom, current, now)
+            return self._teacher_view(db, classroom, current, now)
+
+    def teacher_intent_status(self, code: str, token: str) -> str:
+        with self._session(code) as (db, classroom, now):
+            self._authorize(db, classroom, token, "teacher")
+            current = db.get(Round, classroom.current_round_id)
+            return "COMPLETE" if current.deadline_at and current.deadline_at <= now else current.status
+
+    def student_state(self, code: str, token: str) -> StudentSession:
+        with self._session(code) as (db, classroom, now):
+            participant = self._authorize(db, classroom, token, "student")
+            current = db.get(Round, classroom.current_round_id)
+            self._resolve_deadline(classroom, current, now)
+            self._note_seen(participant, now)
+            return StudentSession(
+                participant_id=participant.id, language=participant.language,
+                round_state=self._student_round(current, now),
+            )
+
+    def voice_context(
+        self, code: str, round_id: UUID | None, token: str, role: str,
+    ) -> tuple[str, datetime | None]:
+        conflict = None
+        with self._session(code) as (db, classroom, now):
+            self._authorize(db, classroom, token, role)
+            if round_id is not None and classroom.current_round_id != round_id:
+                raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round for this session.")
+            current = db.get(Round, classroom.current_round_id)
+            self._resolve_deadline(classroom, current, now)
+            if role == "student":
+                if current.status == "COMPLETE":
+                    conflict = DomainError(410, "ROUND_EXPIRED", "The assessment has ended.")
+                elif current.status != "ACTIVE":
+                    conflict = DomainError(409, "ROUND_NOT_ACTIVE", "Wait for your teacher to start the assessment.")
+            topic = classroom.pack_snapshot["id"]
+            deadline = current.deadline_at if role == "student" else None
+        if conflict:
+            raise conflict
+        return topic, deadline
+
+    def change_round(self, code: str, round_id: UUID, token: str, action: str) -> RoundState:
+        conflict = None
+        with self._session(code) as (db, classroom, now):
+            self._authorize(db, classroom, token, "teacher")
+            if classroom.current_round_id != round_id:
+                raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round for this session.")
+            current = db.get(Round, round_id)
+            self._resolve_deadline(classroom, current, now)
+            if action == "start":
+                if current.status == "COMPLETE":
+                    conflict = DomainError(409, "ROUND_COMPLETE", "A completed assessment cannot be restarted.")
+                elif current.status == "LOBBY":
+                    current.status = "ACTIVE"
+                    current.started_at = now
+                    current.deadline_at = now + timedelta(seconds=current.duration_seconds)
+                    classroom.expires_at = current.deadline_at + self.retention
+                    self._touch(classroom, current, now)
+            elif current.status == "LOBBY":
+                conflict = DomainError(409, "ROUND_NOT_STARTED", "Start the assessment before ending it.")
+            elif current.status == "ACTIVE":
+                self._complete(classroom, current, now)
+
+            result = self._teacher_round(db, current, now)
+        if conflict:
+            raise conflict
+        return result
+
+    def delete(self, code: str, token: str) -> None:
+        with self._session(code) as (db, classroom, now):
+            self._authorize(db, classroom, token, "teacher")
+            self._retire(db, classroom, now)
+
+    def sweep(self) -> None:
+        now = self.clock()
+        with Session(engine) as db, db.begin():
+            repository.discard_old_codes(db, now)
+            for classroom in repository.due_sessions(db, now, limit=100):
+                current = db.get(Round, classroom.current_round_id)
+                self._resolve_deadline(classroom, current, now)
+                if classroom.expires_at <= now:
+                    self._retire(db, classroom, now)
+
+    def _retire(self, db: Session, classroom: ClassroomSession, now: datetime) -> None:
+        retired = db.get(RetiredSessionCode, classroom.code)
+        if retired is None:
+            db.add(RetiredSessionCode(code=classroom.code, expires_at=now + self.retention))
+        else:
+            retired.expires_at = now + self.retention
+        db.delete(classroom)
+
+    @staticmethod
+    def _authorize(db: Session, classroom: ClassroomSession, token: str, role: str) -> Participant | None:
+        if not CAPABILITY.fullmatch(token):
+            raise invalid_capability()
+        digest = token_hash(token)
+        if token.startswith("t_"):
+            if compare_digest(digest, classroom.teacher_token_hash):
+                if role == "teacher":
+                    return None
+                raise wrong_scope()
+            # An unlocked lookup avoids locking a second classroom in this transaction.
+            from sqlalchemy import select
+
+            known = db.scalar(select(ClassroomSession.id).where(ClassroomSession.teacher_token_hash == digest))
+            if known is not None:
+                raise wrong_scope()
+        else:
+            participant = repository.participant_by_token(db, digest)
+            if participant is not None:
+                if role == "student" and participant.session_id == classroom.id:
+                    return participant
+                raise wrong_scope()
+        raise invalid_capability()
+
+    @staticmethod
+    def _note_seen(participant: Participant, now: datetime) -> None:
+        if now - participant.last_seen_at >= timedelta(seconds=30):
+            participant.last_seen_at = now
+
+    @staticmethod
+    def _touch(classroom: ClassroomSession, current: Round, now: datetime) -> None:
+        current.version += 1
+        classroom.updated_at = now
+
+    def _complete(self, classroom: ClassroomSession, current: Round, effective_end: datetime) -> None:
+        current.status = "COMPLETE"
+        current.deadline_at = effective_end
+        current.completed_at = effective_end
+        classroom.expires_at = effective_end + self.retention
+        self._touch(classroom, current, effective_end)
+
+    def _resolve_deadline(self, classroom: ClassroomSession, current: Round, now: datetime) -> None:
+        if current.status == "ACTIVE" and current.deadline_at <= now:
+            self._complete(classroom, current, current.deadline_at)
+
+    @staticmethod
+    def _student_round(current: Round, now: datetime) -> StudentRoundState:
+        return StudentRoundState(
+            round_id=current.id, number=current.number, kind=current.kind, status=current.status,
+            started_at=current.started_at, deadline_at=current.deadline_at, completed_at=current.completed_at,
+            duration_seconds=current.duration_seconds, server_now=now,
+            focus_concept_ids=current.focus_concept_ids, version=current.version,
+        )
+
+    def _teacher_round(self, db: Session, current: Round, now: datetime) -> RoundState:
+        return RoundState(
+            **self._student_round(current, now).model_dump(),
+            joined_count=repository.joined_count(db, current.id), completed_count=0,
+            expected_size=current.expected_size,
+        )
+
+    def _teacher_view(self, db: Session, classroom: ClassroomSession, current: Round, now: datetime) -> TeacherSession:
+        # Only a public projection of the immutable database snapshot leaves the service.
+        pack = TopicPack.model_validate(classroom.pack_snapshot)
+        return TeacherSession(
+            code=classroom.code, round_state=self._teacher_round(db, current, now),
+            approved_graph=approved_graph(pack, classroom.objective_ids),
+        )

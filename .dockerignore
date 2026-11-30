@@ -1,0 +1,13 @@
+**
+!backend/
+!backend/**
+!content/
+!content/topic-packs/
+!content/topic-packs/**
+**/.env*
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.pem
+**/*.key
+**/.DS_Store

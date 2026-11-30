@@ -1,0 +1,97 @@
+# DoubtMap
+
+DoubtMap is a voice-first classroom feedback prototype. Teachers and students share a real TCP congestion-control lobby and timed round. Phase 02 adds a teacher draft instruction and an active-round student practice check with optional recording, transcript review, text input, and browser playback. Phase 03 interprets confirmed teacher commands in the existing draft and lobby. Student diagnosis is pending.
+
+## Start locally
+
+Prerequisites are a running Docker Engine with the Compose plugin, internet access for the first build, and a free local port 3000. On macOS, start Docker Desktop and wait for its engine to start. Node.js, Python, and PostgreSQL run inside Docker.
+
+From the repository root:
+
+```sh
+docker compose up -d --build
+docker compose ps
+curl -fsS http://localhost:3000/api/v1/health
+```
+
+Open [DoubtMap](http://localhost:3000/). With default settings, expect **Connected · Database ready**, **KEYLESS**, and disabled speech-to-text and reasoning. **Check again** rechecks live status. The health command returns `{"status":"ok","db":"ok"}`.
+
+Only the frontend publishes a host port, bound to loopback. The browser uses relative `/api/v1` URLs. Next.js proxies to FastAPI over the Compose network, and FastAPI runs Alembic before starting its server. PostgreSQL uses the `db-data` named volume. `docker compose down` stops the local stack and retains the volume.
+
+## Repository structure
+
+| Path | Contents |
+| --- | --- |
+| `frontend/` | Next.js App Router, Tailwind, typed API client, same-origin proxy, and frontend tests |
+| `backend/` | FastAPI routers, validated schemas, service and provider boundaries, SQLAlchemy repository, Alembic, and backend tests |
+| `content/topic-packs/` | Versioned TCP topic pack with approved prerequisites and private diagnostic content |
+| `tests/e2e/` | Playwright tests against an isolated Compose stack |
+| `scripts/` | Container-based backend, frontend, and end-to-end infrastructure checks |
+| `docs/` and `phases/` | Specifications, decisions, implementation evidence, and phase gates |
+
+## Configuration
+
+Compose starts with defaults defined in [the setup contract](docs/SETUP.md). An `.env` file and provider credentials are optional. [`.env.example`](.env.example) lists the configuration names and defaults.
+
+- `APP_PORT` changes the host port. `BACKEND_INTERNAL_URL` is a server-only setting and defaults to `http://backend:8000`.
+- `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` configure the local database. The bundled password is a local development default. PostgreSQL applies initialization settings when creating the volume. Changing variables alone does not change existing database users or passwords.
+- `AI_ENABLED` defaults to `false`. The app remains usable with text input and device speech synthesis. The speech provider uses `GROQ_API_KEY` and `GROQ_STT_MODEL` on the backend. `GROQ_LLM_MODEL` selects the teacher intent model. Basic text commands are available without provider credentials.
+- `DATA_RETENTION_HOURS` defaults to 24 hours after completion, or 24 hours from creation for an abandoned lobby. The backend purges expired sessions on startup and periodically.
+- Use `docker compose up -d` after changing a runtime setting to recreate affected containers.
+
+## Try a classroom session
+
+1. Open [DoubtMap](http://localhost:3000/) in Chrome and select **Create a session**. Choose **TCP congestion control**, select **Congestion avoidance**, enter **120** seconds, and optionally enter an expected size of **2**.
+2. Click **Preview assessment**. Check that prerequisites such as Congestion window and Slow-start threshold appear. Click **Confirm and create lobby**. Keep the teacher tab open.
+3. Use **Copy link** and paste the joining URL into a Chrome incognito window. Choose **Hindi**, check the consent box, and click **Join assessment**. Refresh the student page and confirm that the teacher count stays at **1**.
+4. Open a Chrome Guest window or a different browser for the second student. Select **Join a session**, enter the teacher’s code, choose **Tanglish**, and consent. Return to the teacher tab and confirm the count is **2**.
+5. Click **Start assessment**. Both students should show **Assessment in progress** and countdowns within a couple of seconds of each other. Refresh one student and verify the timer continues from the same deadline.
+6. Click **End assessment**. Both students should see **The assessment has ended**. The teacher can remove the session with **Delete session** and **Confirm deletion**.
+
+The teacher credential is kept in the original tab's session storage. Students resume using the session-specific credential in their browser's local storage. For an optional physical phone check, follow the approved temporary HTTPS approach in [SETUP.md](docs/SETUP.md#phase-01--phone-tests); create the lobby from that temporary origin before scanning its QR code.
+
+## Create an assessment with voice commands
+
+Open [the teacher draft](http://localhost:3000/teacher/new). Enter the local voice access code, record “Check slow start and congestion avoidance for two minutes,” and confirm the reviewed transcript. Check the selected objectives, prerequisite graph, questions, and 120-second duration. Then record and confirm “Make it three minutes.” Verify the same objectives and the new 180-second duration.
+
+Say “Yes, start,” review the proposal, and click **Confirm and create lobby**. Share the QR or joining URL with a student in a separate browser context. After the student joins, record and confirm “Begin the assessment,” then click **Confirm and start timer**. The student countdown starts at three minutes. Choose **Use text instead** to enter the same commands without a microphone. Basic parsing is available without a voice access code. You can also edit the assessment manually.
+
+## Verify voice locally
+
+1. Keep the stack bound to loopback. If a Groq key is missing or invalid, sign in to [Groq Console](https://console.groq.com/) and create a key under [API Keys](https://console.groq.com/keys). Keep the value in the ignored local `.env` or an existing local shell configuration. Review the account's limits before sending audio.
+2. Set `AI_ENABLED=true`, `PUBLIC_AI_ENABLED=false`, and a private `AI_INVITE_CODE` with at least 16 unpredictable characters in the local backend configuration. The access code is required even on localhost so a forwarded request cannot enable paid access by presenting a local-looking origin. This workspace's locally generated code is stored in the ignored `.env` file. Give it only to approved adult volunteers. Keep existing settings and credentials private.
+3. Run `docker compose up -d --force-recreate backend`, then `./scripts/check-provider`. Expect both configured models to be listed. This performs a model-list request. `./scripts/check-provider --structured` explicitly opts into one small completion that may use quota. Neither check verifies speech recognition.
+4. In Chrome at [http://localhost:3000/teacher/new](http://localhost:3000/teacher/new), enter the voice access code and choose **Start microphone**. Approve the site’s microphone prompt. Speak “Check slow start and congestion avoidance for two minutes.” Click **Stop recording**, correct any recognition mistakes, then choose **Confirm transcript**. Check that the confirmed instruction appears and the manual draft fields retain their values. After a successful live transcription, `curl -fsS http://localhost:3000/api/v1/capabilities` should include `stt_verified: true` in the JSON response.
+5. Create a TCP room, join from an independent browser context, and start the assessment as the teacher. In the student's **Practice voice check**, choose **Replay** if the browser offers a matching voice. Record and confirm a real English answer such as “The congestion window roughly doubles each round trip during slow start.” Repeat with **Tanglish** in a separate student context. For example, say “Slow start-la cwnd ovvoru RTT-kum double aagum.” Repeat with consenting speakers in Hindi, Tamil, and Hinglish and record whether the original language and technical terms are preserved.
+6. Start another clip and press **Cancel**. Check that the browser microphone indicator turns off. Start a clip shortly before a 30-second round expires and confirm that recording stops and the student sees the completed screen. Repeat the real voice check in Safari on localhost to test its actual recorder output. If permission is denied, allow microphone access for the localhost site in browser settings, and enable the browser in macOS **System Settings → Privacy & Security → Microphone** if needed.
+
+### Audio handling
+
+- Recordings start after an explicit microphone action and last at most 20 seconds or until the round deadline. FastAPI validates WebM with Opus or Vorbis, MP4/M4A with AAC, or supported PCM WAV by decoding audio, with a 5 MiB limit.
+- The browser sends multipart audio through the existing same-origin proxy to `POST /api/v1/voice/transcribe`. The backend checks voice access and scoped capability tokens before provider use, calls Groq's transcription endpoint, and rechecks student scope before returning. There is no database schema change for voice.
+- Hints are sent for English, Hindi and Tamil. Hinglish and Tanglish use automatic language detection. The provider receives bounded TCP terms and leaves the result for human review. Provider quality flags are heuristics. Review, edit, and explicitly confirm the transcript, or use text.
+- Clips stay in bounded temporary memory and are discarded. Confirmed instructions and practice responses live in browser component state. Groq processes uploaded clips under its own retention policy. Review the [Groq data controls](https://console.groq.com/docs/your-data) for the account you use. No raw recording or transcript is written to application logs or PostgreSQL.
+- The backend enforces `AI_MAX_CONCURRENT`, `AI_MAX_REQUESTS_PER_MINUTE`, `AI_MAX_REQUESTS_PER_DAY`, `AI_TIMEOUT_SECONDS`, and Groq's retry delay. These local quotas reset on backend restart, and providers may apply additional limits. `stt_verified` means a transcription succeeded during the current backend process.
+- TTS uses installed browser voices when available. Indian English is preferred for English, Hindi and Tamil require a matching voice, and mixed-language playback falls back to English where appropriate. The text stays visible. Real code-switching and actual device voices require manual verification.
+- Phone testing is optional. Keep public AI disabled and follow the [trusted HTTPS setup](docs/SETUP.md#phase-01--phone-tests). Use a separately approved protected configuration for full voice testing on a non-loopback origin.
+
+## Run the checks
+
+```sh
+docker compose config --quiet
+./scripts/test-backend.sh
+./scripts/test-frontend.sh
+./scripts/smoke.sh
+./scripts/test-e2e.sh
+```
+
+The backend suite runs migrations and real SQL queries against a temporary PostgreSQL volume. The frontend suite runs lint, type checking, unit tests, and a production build. The smoke test starts a separate keyless stack on an ephemeral loopback port. It checks the landing page and proxied endpoints, verifies readiness during a PostgreSQL outage, and confirms that a private database probe survives container recreation. Playwright uses separate browser contexts, an isolated backend restart, a synthetic Chromium microphone and a test-only speech provider. These automated tests do not establish real-language recognition. Docker downloads the pinned Playwright image for that test. Tests clean up their own containers and volumes.
+
+## Troubleshooting
+
+- If Compose cannot connect, start Docker Desktop or your Docker Engine and run `docker info`.
+- If port 3000 is occupied, run `APP_PORT=3001 docker compose up -d --build` and open `http://localhost:3001/`.
+- If startup stalls, inspect `docker compose ps -a` and `docker compose logs --tail=100 db backend frontend` for a database, migration, or build failure.
+- If the page reports a database outage, check `docker compose ps` and retry `curl -fsS http://localhost:3000/api/v1/health` once PostgreSQL is healthy. The page’s **Check again** button refreshes system status.
+
+See [phase progress](docs/PROGRESS.md) for the checks executed in this workspace.

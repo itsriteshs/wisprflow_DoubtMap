@@ -1,0 +1,42 @@
+import { isRecord, requestApi } from "./client";
+import type { Language } from "./sessions";
+
+const actions = ["CREATE_DRAFT", "MODIFY_DRAFT", "CONFIRM_DRAFT", "START_ROUND", "CLARIFY", "UNSUPPORTED"] as const;
+
+export type DraftContext = {
+  topic_id: string | null;
+  concept_ids: string[];
+  duration_seconds: number | null;
+};
+
+export type TeacherIntent = DraftContext & {
+  action: typeof actions[number];
+  minutes: null;
+  threshold: null;
+  show_misconception: null;
+  message: string;
+};
+
+export function isTeacherIntent(value: unknown): value is TeacherIntent {
+  return isRecord(value) && actions.some((action) => value.action === action)
+    && (value.topic_id === null || typeof value.topic_id === "string")
+    && Array.isArray(value.concept_ids) && value.concept_ids.every((id: unknown) => typeof id === "string")
+    && (value.duration_seconds === null || (
+      typeof value.duration_seconds === "number" && Number.isInteger(value.duration_seconds)
+      && value.duration_seconds >= 30 && value.duration_seconds <= 300
+    ))
+    && value.minutes === null && value.threshold === null && value.show_misconception === null
+    && typeof value.message === "string";
+}
+
+export function interpretCommand(
+  body: { transcript: string; draft?: DraftContext; code?: string; language?: Language },
+  invite: string, token?: string,
+) {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (invite) headers.set("X-Voice-Invite", invite);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  return requestApi("teacher/intent", isTeacherIntent, {
+    method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(27_000),
+  });
+}

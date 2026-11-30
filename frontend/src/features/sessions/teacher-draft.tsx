@@ -1,0 +1,217 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import type { TeacherIntent } from "@/lib/api/intent";
+import { updateDraft } from "./draft-intent";
+import { TeacherCommand } from "./teacher-command";
+import { api, ApiError, type TopicSummary } from "@/lib/api/client";
+import { sessionsApi, type ApprovedGraph, type CreateSession } from "@/lib/api/sessions";
+import { clearPendingTeacher, makeToken, rememberPendingTeacher, readPendingTeacher, rememberToken, usePendingTeacher } from "./browser-session";
+import { card, ConceptGraph, field, primary, secondary, SessionError, Workspace } from "./ui";
+
+export function TeacherDraft() {
+  const router = useRouter();
+  const pending = usePendingTeacher();
+  const [topics, setTopics] = useState<TopicSummary[]>([]);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [catalogError, setCatalogError] = useState<unknown>(null);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [topicId, setTopicId] = useState("");
+  const [objectives, setObjectives] = useState<string[]>([]);
+  const [duration, setDuration] = useState("120");
+  const [expected, setExpected] = useState("");
+  const [interpreting, setInterpreting] = useState(false);
+  const creating = useRef(false);
+  const [graph, setGraph] = useState<ApprovedGraph | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState<"preview" | "create" | null>(null);
+
+  useEffect(() => {
+    const lifetime = new AbortController();
+    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]);
+    api.topics(signal).then((available) => {
+      if (!lifetime.signal.aborted) {
+        setTopics(available);
+        setCatalogLoaded(true);
+      }
+    }).catch((reason) => {
+      if (!lifetime.signal.aborted) setCatalogError(reason);
+    });
+    return () => lifetime.abort();
+  }, [catalogAttempt]);
+
+  const topic = topics.find((item) => item.id === topicId);
+
+  const durationSeconds = Number(duration);
+  const durationValid = Number.isInteger(durationSeconds) && durationSeconds >= 30 && durationSeconds <= 300;
+  const draft = { topic_id: topicId || null, concept_ids: objectives, duration_seconds: durationValid ? durationSeconds : null };
+
+  async function applyCommand(intent: TeacherIntent | null) {
+    if (!intent || intent.action === "CLARIFY" || intent.action === "UNSUPPORTED") return;
+    setError(null);
+    if (intent.action === "CONFIRM_DRAFT") {
+      if (!topic || !objectives.length || !durationValid) {
+        throw new Error("Set a topic, objectives and a valid duration before confirming.");
+      }
+      setGraph(await sessionsApi.preview(topic.id, objectives));
+      return;
+    }
+    if (intent.action !== "CREATE_DRAFT" && intent.action !== "MODIFY_DRAFT") return;
+    const next = updateDraft(draft, intent);
+    setGraph(null);
+    setTopicId(next.topic_id ?? "");
+    setObjectives(next.concept_ids);
+    if (next.duration_seconds !== null) setDuration(String(next.duration_seconds));
+    if (next.topic_id && next.concept_ids.length) {
+      setGraph(await sessionsApi.preview(next.topic_id, next.concept_ids));
+    }
+  }
+
+  async function preview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    if (!topic || !objectives.length) {
+      setError(new Error("Choose a topic and at least one learning objective."));
+      return;
+    }
+    setBusy("preview");
+    try {
+      setGraph(await sessionsApi.preview(topic.id, objectives));
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function confirm() {
+    const previous = pending ?? readPendingTeacher();
+    if (creating.current || interpreting || (!previous && !graph)) return;
+    if (!previous && !durationValid) {
+      setError(new Error("Enter an assessment duration from 30 to 300 seconds."));
+      return;
+    }
+    if (!previous && expected && (!Number.isInteger(Number(expected)) || Number(expected) < 1 || Number(expected) > 1000)) {
+      setError(new Error("Enter an expected classroom size from 1 to 1000."));
+      return;
+    }
+    creating.current = true;
+    setError(null);
+    setBusy("create");
+    try {
+      let body: CreateSession;
+      if (previous) {
+        body = JSON.parse(previous) as CreateSession;
+      } else {
+        body = {
+          teacher_token: makeToken("teacher"),
+          topic_id: graph!.id,
+          objective_ids: graph!.objective_ids,
+          duration_seconds: Number(duration),
+          ...(expected ? { expected_size: Number(expected) } : {}),
+        };
+        rememberPendingTeacher(body);
+      }
+      const created = await sessionsApi.create(body);
+      rememberToken("teacher", created.code, body.teacher_token);
+      clearPendingTeacher();
+      router.replace(`/teacher/${created.code}`);
+    } catch (reason) {
+      if (reason instanceof ApiError && [400, 404, 422].includes(reason.status)) clearPendingTeacher();
+      setError(reason);
+      setBusy(null);
+      creating.current = false;
+    }
+  }
+
+  return (
+    <Workspace title="Create an assessment">
+      <SessionError error={catalogError} retry={() => {
+        setCatalogError(null);
+        setCatalogAttempt((count) => count + 1);
+      }} />
+      <section className={`${card} space-y-3`} aria-labelledby="teacher-voice">
+        <h2 id="teacher-voice" className="text-xl font-semibold">Draft instruction</h2>
+        <p>Record or type an instruction to update the assessment below.</p>
+        <TeacherCommand scope={{ purpose: "TEACHER_DRAFT", language: "en" }} draft={draft}
+          disabled={!!busy || !!pending || !catalogLoaded} onBusy={setInterpreting}
+          onIntent={applyCommand} title="Confirmed draft instruction" />
+      </section>
+      {!catalogLoaded && !catalogError && <p role="status">Loading topics…</p>}
+      <SessionError error={error} />
+      {pending && (
+        <section className={card}>
+          <p className="mb-3">A lobby creation request is pending in this tab. Retry to recover the same lobby.</p>
+          <button type="button" className={primary} disabled={!!busy || interpreting} onClick={confirm}>
+            {busy ? "Creating lobby…" : "Retry lobby creation"}
+          </button>
+        </section>
+      )}
+      {catalogLoaded && !topics.length && <p>No topics are available.</p>}
+      {topics.length > 0 && !pending && (
+        <form onSubmit={preview} className={card}>
+          <fieldset disabled={!!busy || interpreting} className="space-y-4">
+            <div className="space-y-1">
+              <label htmlFor="topic" className="font-semibold">Topic</label>
+              <select id="topic" className={field} value={topicId} required onChange={(event) => {
+                setTopicId(event.target.value);
+                setObjectives([]);
+                setGraph(null);
+              }}>
+                <option value="">Select a topic</option>
+                {topics.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+              </select>
+            </div>
+            {topic && (
+              <fieldset className="space-y-2">
+                <legend className="mb-1 font-semibold">Learning objectives</legend>
+                {topic.concepts.map(({ id, label }) => (
+                  <label className="flex items-center gap-2" key={id}>
+                    <input type="checkbox" checked={objectives.includes(id)} onChange={(event) => {
+                      const checked = event.target.checked;
+                      setObjectives((previous) => checked ? [...previous, id] : previous.filter((item) => item !== id));
+                      setGraph(null);
+                    }} />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label htmlFor="duration" className="font-semibold">Duration (seconds)</label>
+                <input id="duration" className={field} type="number" min="30" max="300" step="1"
+                  required value={duration} aria-describedby="duration-help"
+                  onChange={(event) => { setDuration(event.target.value); setGraph(null); }} />
+                <p id="duration-help" className="text-sm text-slate-600">Enter 30–300 seconds.</p>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="expected" className="font-semibold">Expected classroom size (optional)</label>
+                <input id="expected" className={field} type="number" min="1" max="1000" step="1"
+                  value={expected} onChange={(event) => { setExpected(event.target.value); setGraph(null); }} />
+              </div>
+            </div>
+            <button type="submit" className={secondary}>{busy === "preview" ? "Loading preview…" : "Preview assessment"}</button>
+          </fieldset>
+        </form>
+      )}
+      {graph && !pending && (
+        <section aria-labelledby="assessment-preview" className={`${card} space-y-4`}>
+          <h2 id="assessment-preview" className="text-xl font-semibold">Assessment preview</h2>
+          <p>{graph.title} · {duration} seconds{expected && ` · ${expected} expected`}</p>
+          <ConceptGraph graph={graph} />
+          {!!graph.questions?.length && (
+            <div>
+              <h3 className="font-semibold">Assessment questions</h3>
+              <ul className="list-disc pl-6">{graph.questions.map((question, index) => <li key={index}>{question}</li>)}</ul>
+            </div>
+          )}
+          <button type="button" className={primary} disabled={!!busy || interpreting} onClick={confirm}>
+            {busy === "create" ? "Creating lobby…" : "Confirm and create lobby"}
+          </button>
+        </section>
+      )}
+    </Workspace>
+  );
+}

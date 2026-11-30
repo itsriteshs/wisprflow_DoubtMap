@@ -1,0 +1,13 @@
+# Phase 04 — Complete student diagnostic conversation
+
+Goal: real student voice response → evidence-bearing analysis → approved follow-up → terminal outcome saved. Use a simple balanced assignment service initially; adaptive logic in 05.
+
+## Implement
+- Migrate assignments, attempts, diagnoses and scheduler_events as required by data model. Student active route automatically requests next (server idempotent); one open assignment, stable initial question. Replace temporary voice test prompt. Use shared recorder/TTS, transcript review, confirmed answer POST, follow-up from approved bank (max 2), neutral completion. No correction/score/diagnosis shown. Skip/insufficient, silence, cancellation, expired timer. Store sanitized confirmed turns, input mode, transcript status, evidence refs, classification, misconception ID and method. No raw audio. Retry same attempt ID, duplicate commit prevented; lock/lease pattern from architecture, no DB lock while calling AI. Late results rejected/finalized.
+- Diagnostic LLM system prompt and Pydantic output validation per INTELLIGENCE, evidence substring and ID checks, non-leading question selection, self-corrections, no inference from language. Only current concept diagnosed; prerequisite hints separate. Conservative deterministic rule adapter keyless; unknown -> followup/insufficient, not random. AI errors explicit, no silent fabricated diagnoses. Teacher dashboard not yet full; tests inspect DB or minimal teacher-only actual aggregate count. Keep student view restricted. Use safe approved translations where available.
+
+## Gate
+Standard tests + E2E. Unit fixtures: correct, explicit misconception with followup, ambiguous, self-corrected, contradictory, invalid evidence quote/ID/model output, prompt injection, max followups, skip, late provider return. Integration real DB: one diagnosis per assignment, duplicate attempt id same payload no duplicate, mismatch conflict, no teacher-only evidence on student endpoint, restart/resume. Manual: speak 'cwnd doubles until packet loss'; relevant probe; reply 'still doubles even after threshold' → stored SS_LOSS_ONLY when assigned slow_start; separately correct answer on correct question -> understood. Use controlled test assignment fixture only in test, normal allocator not hardcoded demo. Confirm text keyless behaves conservatively. Check no fake transcripts or audio stored. Real provider quality remains pending if not tested.
+
+## Human actions
+No new account. Test English and Tanglish with genuine recordings; edit misheard transcript, check stored evidence via safe Codex DB verification (no personal data). If provider incorrect, tune rubric/prompt and rerun; do not proceed with unreliable core diagnosis. Stop.
