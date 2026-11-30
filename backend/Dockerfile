@@ -6,12 +6,12 @@ RUN groupadd --system doubtmap && useradd --system --gid doubtmap doubtmap
 COPY backend/pyproject.toml backend/uv.lock ./
 
 FROM base AS dependencies
-RUN --mount=from=uv,source=/uv,target=/bin/uv \
-    uv sync --locked --no-default-groups --no-python-downloads
+COPY --from=uv /uv /bin/uv
+RUN uv sync --locked --no-default-groups --no-python-downloads
 
 FROM base AS test
-RUN --mount=from=uv,source=/uv,target=/bin/uv \
-    uv sync --locked --group test --no-python-downloads
+COPY --from=uv /uv /bin/uv
+RUN uv sync --locked --group test --no-python-downloads
 COPY backend/app ./app
 COPY backend/alembic ./alembic
 COPY backend/alembic.ini ./
