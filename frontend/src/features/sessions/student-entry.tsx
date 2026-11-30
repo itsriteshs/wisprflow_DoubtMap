@@ -143,10 +143,10 @@ export function StudentEntry({ code }: { code: string }) {
             onClick={() => setPriorSelection(viewingPrior ? null : state.round_id)}>
             {viewingPrior ? "Close earlier recap" : "View earlier learning recap"}
           </button>}
-          {recapRound && <StudentRecap key={recapRound} code={code} roundId={recapRound}
+          {recapRound && <StudentRecap key={`recap:${recapRound}`} code={code} roundId={recapRound}
             token={token} language={sample.data.language} />}
           {sample.data.is_round_member && state.status !== "LOBBY" && sample.timing && (
-            <StudentConversation key={state.round_id}
+            <StudentConversation key={`conversation:${state.round_id}`}
               code={code} roundId={state.round_id} token={token}
               deadline={sample.timing.measuredAt + sample.timing.deadline - sample.timing.serverNow}
               closed={state.status === "COMPLETE"} language={sample.data.language}

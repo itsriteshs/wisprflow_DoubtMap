@@ -86,6 +86,13 @@ test("evidence selects a TCP simulation and a returning student supplies matched
     const recap = student.getByRole("region", { name: "Private learning recap" });
     await expect(recap).toHaveCount(1);
     await expect(recap.getByText("Your learning recap is ready.")).toBeVisible();
+    for (let iteration = 0; iteration < 3; iteration += 1) {
+      const poll = student.waitForResponse((response) => response.url().endsWith("/student/state"));
+      await student.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await poll;
+      await student.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(recap).toHaveCount(1);
+    }
     await student.reload();
     await expect(recap).toHaveCount(1);
     await expect(recap.getByText("Your learning recap is ready.")).toBeVisible();
