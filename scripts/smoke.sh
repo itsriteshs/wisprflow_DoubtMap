@@ -15,7 +15,7 @@ printf '%s\n' "DoubtMap landing page verified at http://$address/"
 compose exec -T frontend node --input-type=module - < scripts/assert-smoke.mjs
 
 revision=$(compose exec -T db sh -ec 'psql -XqAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version_num FROM alembic_version"')
-[ "$revision" = "0003_diagnostic" ]
+[ "$revision" = "0004_investigation" ]
 printf 'Migrated revision: %s\n' "$revision"
 
 probe_id=$(compose exec -T backend python -c 'from uuid import uuid4; print(uuid4())')

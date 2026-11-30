@@ -8,8 +8,8 @@ Phases 00 and 01 are verified. The owner accepted Phases 02 and 03 as engineerin
 | 02 Voice | ENGINEERING COMPLETE | Owner accepted the implementation and automated gates | Language and physical-device acceptance deferred to Phase 09 |
 | 03 Teacher intent | ENGINEERING COMPLETE | 76 backend tests, 10 frontend tests, 7 Chromium tests, and four live Groq intent requests | Authentic teacher microphone walkthrough deferred to Phase 09 and NOT RUN |
 | 04 Diagnosis | ENGINEERING PASS | Migration, 93 backend tests, 11 frontend tests, 8 Chromium tests, and live Groq diagnostics | Authentic microphone and physical-device acceptance NOT RUN |
-| 05 Allocation | NOT STARTED | | |
-| 06 Dashboard | NOT STARTED | | |
+| 05 Allocation | ENGINEERING PASS | 21 targeted allocation and diagnosis tests, concurrent balance, and paired counterfactual | Consenting classroom demonstration remains NOT RUN |
+| 06 Dashboard | ENGINEERING PASS | 107 backend, 13 frontend, and 9 Chromium tests, live Groq integration, and responsive browser rerun | Authentic voice and physical-device acceptance deferred |
 | 07 Simulation | NOT STARTED | | |
 | 08 Reassessment | NOT STARTED | | |
 | 09 Hardening | NOT STARTED | | |
@@ -192,3 +192,35 @@ English or Tanglish human speech, authentic multilingual recognition, and physic
 | Credential and baseline comparison | PASS. `.env` is ignored. No key or invite variable is configured in the frontend runtime. No credential pattern, key file, or raw audio was found in the reviewed source. |
 
 The local stack is running in guarded AI-enabled mode. Suggested checkpoint message is `feat: persist student diagnostic conversations`.
+
+## 2026-11-30, Phase 05 Distributed investigation
+
+The pre-phase source was saved on `phase-04-checkpoint` at `5dd82ea`. The Phase 04 baseline ran 93 backend tests successfully, including confirmed diagnostic responses and PostgreSQL evidence verification. The Phase 05 targeted gate passed all 21 allocation and diagnostic tests before Phase 06 implementation began.
+
+Thirty synthetic students with the same eligibility received six initial assignments for each of the five TCP concepts. Concurrent requests used eight workers and preserved one assignment and one decision per student. In-process HTTP p50 was 35.7 ms and p95 was 61.5 ms on isolated Docker PostgreSQL. Two otherwise comparable rounds submitted and persisted actual keyless diagnostic responses. The eligible learner received congestion window at score 0.000 without prerequisite hints and slow-start threshold at 1.333 with two independent threshold hints. Both choices had coverage 0.333 and a pending penalty of 0.667. The threshold decision had prerequisite support 0.667 and reason `PREREQUISITE`. Another learner received an approved slow-start verification question. Hints did not create threshold diagnoses.
+
+## 2026-11-30, Phase 06 Classroom intelligence
+
+Migration `0004_investigation` retains approved prerequisite hint IDs and records when a participant's allocated assessment finishes. The teacher session polls the round-scoped dashboard for DB-derived counts, independent participant metrics, approved graph status, privacy-safe clusters, and summarized allocation reasons. The interactive graph keeps the approved edge direction and stable node positions. A separate teacher-authorized intervention endpoint ranks approved activities. It fits activities into the budget and leaves one minute for a suggested follow-up check when an activity fits with that reservation.
+
+The local HTTP benchmark used 30 synthetic participants, eight concurrent reservation workers, and 20 sequential teacher dashboard requests on the existing Docker stack. Scheduler p50 was 39.7 ms and p95 was 56.8 ms. Dashboard p50 was 8.4 ms and p95 was 10.8 ms. Every concept received six pending reservations. This measures local HTTP and database behavior with synthetic participants.
+
+The live Groq probe submitted two separate two-turn slow-start conversations through the application. Both stored `SS_LOSS_ONLY` with method `LLM` and the approved threshold hint. Later allocation selected threshold in 16.1 ms. The teacher dashboard showed two supporting participants, two classified for slow start, limited evidence, and no cluster paraphrase. Four student requests took 0.67–0.90 s. A genuine Groq teacher intent returned `REQUEST_INTERVENTION` with a five-minute budget in 1.42 s. The deterministic plan took 10.4 ms and returned a two-minute review supported by two participants plus a one-minute suggested follow-up check.
+
+The first live run exposed redundant probes after an explicit curated misconception match. The final validator can settle that match under the recorded `RULE` method when Groq asks for another probe. The live rerun returned validated `LLM` classifications in both cases. An earlier dashboard test retained expired ORM objects in a privacy assertion. The fixture now compares captured identifiers instead. The initial React Flow lockfile generated by the host npm failed the container's clean install. Regeneration with the project's pinned Node image reconciled the npm lock metadata without changing any existing package versions.
+
+
+### Combined engineering release gate
+
+| Check | Actual result |
+| --- | --- |
+| Compose config, build, readiness, and health | PASS. Local frontend, backend, and database healthy at `localhost:3000`. Alembic head is `0004_investigation`. |
+| `./scripts/test-backend.sh` | PASS. 107 tests and schema parity. The 40-member aggregate fixture confirmed 20 assigned, 15 classified, 10 misconceptions, 3 insufficient, 2 pending, and 20 untested. The rate was 10/15. Approved IDs grouped equivalent multilingual evidence, and small clusters had no paraphrase. The submitted-participation regression counts pending confirmed submissions separately from classification. |
+| `./scripts/test-frontend.sh` | PASS. Lint, type checking, 13 tests, and a production build. |
+| `./scripts/smoke.sh` | PASS. Isolated keyless startup, database outage recovery, and persistence. |
+| `./scripts/test-e2e.sh` | PASS. 9 Chromium tests, including the full dashboard round and previous voice, assignment, restart, and session checks. Independent browser contexts verified balance, real diagnosis and adaptive selection, safe live details, network recovery, plan requests, teacher-only dashboard access, and completed-round review. |
+| Latest targeted browser scenario at 390 px | PASS. No horizontal overflow. The keyless browser scenario also checked the concept selection across polling and recovery. |
+| Actual Groq verification | PASS. Two persisted LLM misconceptions with threshold hints, adaptive selection, scoped teacher intent, and a plan derived from the actual count. |
+| Credential and checkpoint review | PASS. Local `.env` remains ignored. No credential patterns or audio artifacts were found in checked candidate files and no provider credentials are configured in the frontend runtime. |
+
+Authentic microphone, Tamil/Tanglish speech quality, and physical Safari/iPhone testing remain deferred to Phase 09. The older rounds keep their original curriculum snapshots and have no retroactive completion receipts. The presentation cutoffs and priority weights are engineering heuristics. No production-scale voice capacity was measured. The working source remains available for review against `phase-04-checkpoint` at `5dd82ea`. Suggested commit message is `feat: add adaptive investigation and live classroom intelligence`.

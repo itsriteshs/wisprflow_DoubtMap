@@ -40,11 +40,11 @@ class TeacherIntent(BaseModel):
 
 
 def pending(
-    action: Literal["CREATE_DRAFT", "MODIFY_DRAFT", "CONFIRM_DRAFT", "START_ROUND", "CLARIFY", "UNSUPPORTED"],
+    action: Literal["CREATE_DRAFT", "MODIFY_DRAFT", "CONFIRM_DRAFT", "START_ROUND", "REQUEST_INTERVENTION", "CLARIFY", "UNSUPPORTED"],
     message: str, *, topic_id: str | None = None, concept_ids: list[str] | None = None,
-    duration_seconds: int | None = None,
+    duration_seconds: int | None = None, minutes: int | None = None,
 ) -> TeacherIntent:
     return TeacherIntent(
         action=action, message=message, topic_id=topic_id, concept_ids=concept_ids or [],
-        duration_seconds=duration_seconds, minutes=None, threshold=None, show_misconception=None,
+        duration_seconds=duration_seconds, minutes=minutes, threshold=None, show_misconception=None,
     )

@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
+import { SpeechOutput } from "@/features/voice/speech-output";
+import { dashboardApi, type InterventionPlan } from "@/lib/api/dashboard";
+import type { ApprovedGraph } from "@/lib/api/sessions";
+import { ClassroomDashboard } from "./classroom-dashboard";
 import { ApiError } from "@/lib/api/client";
 import { sessionCode, sessionsApi } from "@/lib/api/sessions";
 import { joiningUrl, removeTeacherToken, useStoredToken } from "./browser-session";
-import { card, ConceptGraph, Countdown, primary, secondary, SessionError, Workspace } from "./ui";
+import { card, Countdown, field, primary, secondary, SessionError, Workspace } from "./ui";
 import { TeacherCommand } from "./teacher-command";
 import { useSessionPoll } from "./use-session-poll";
 
@@ -65,8 +69,18 @@ function Invitation({ code }: { code: string }) {
 
 export function TeacherLobby({ code }: { code: string }) {
   const token = useStoredToken("teacher", code);
-  const request = useCallback((signal: AbortSignal) => sessionsApi.teacher(code, token!, signal), [code, token]);
-  const { sample, error, refresh } = useSessionPoll(token && sessionCode.test(code) ? request : null);
+  const cached = useRef<{ code: string; token: string; round: string; graph: ApprovedGraph } | null>(null);
+  const request = useCallback(async (signal: AbortSignal) => {
+    let current = cached.current;
+    if (!current || current.code !== code || current.token !== token) {
+      const server = await sessionsApi.teacher(code, token!, signal);
+      current = { code, token: token!, round: server.round_state.round_id, graph: server.approved_graph };
+      if (!signal.aborted) cached.current = current;
+    }
+    const dashboard = await dashboardApi.get(code, current.round, token!, signal);
+    return { round_state: dashboard.state, approved_graph: current.graph, dashboard };
+  }, [code, token]);
+  const { sample, error, refresh } = useSessionPoll(token && sessionCode.test(code) ? request : null, true);
   const [actionError, setActionError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const acting = useRef(false);
@@ -74,6 +88,12 @@ export function TeacherLobby({ code }: { code: string }) {
   const [startProposal, setStartProposal] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
+  const [focus, setFocus] = useState("");
+  const [minutes, setMinutes] = useState(5);
+  const [plan, setPlan] = useState<InterventionPlan | null>(null);
+  const [planError, setPlanError] = useState<unknown>(null);
+  const [planBusy, setPlanBusy] = useState(false);
+  const planning = useRef(false);
 
   if (!sessionCode.test(code)) {
     return <Workspace title="Invalid session code"><p>Use the eight-character code or link from the teacher workspace.</p></Workspace>;
@@ -117,6 +137,23 @@ export function TeacherLobby({ code }: { code: string }) {
     }
   }
 
+  async function requestPlan(budget: number, concept?: string) {
+    if (!state || !token || planning.current) return;
+    planning.current = true;
+    setPlanBusy(true);
+    setPlanError(null);
+    try {
+      setPlan(await dashboardApi.plan(code, state.round_id, token, budget, concept));
+      if (concept) setFocus(concept);
+      refresh();
+    } catch (reason) {
+      setPlanError(reason);
+    } finally {
+      planning.current = false;
+      setPlanBusy(false);
+    }
+  }
+
   return (
     <Workspace title="Teacher session">
       {!!error && !terminal && sample && <p role="status">Connection interrupted. Showing the last received session state.</p>}
@@ -134,7 +171,6 @@ export function TeacherLobby({ code }: { code: string }) {
             {state.expected_size !== null && <p>Expected classroom size {state.expected_size}</p>}
             <p>Assessment duration {state.duration_seconds} seconds</p>
             {state.status === "ACTIVE" && sample.timing && <Countdown timing={sample.timing} />}
-            <ConceptGraph graph={sample.data.approved_graph} />
             <SessionError error={actionError} />
             <div className="flex flex-wrap gap-2">
               {state.status === "LOBBY" && (
@@ -156,14 +192,21 @@ export function TeacherLobby({ code }: { code: string }) {
             )}
           </section>
           {state.status !== "COMPLETE" && <Invitation code={code} />}
-          {state.status === "LOBBY" && (
-            <section className={`${card} space-y-3`}>
-              <h2 className="text-xl font-semibold">Assessment command</h2>
+          <ClassroomDashboard graph={sample.data.approved_graph} data={sample.data.dashboard}
+            focus={focus} onFocus={setFocus} />
+          <section className={`${card} space-y-3`}>
+              <h2 className="text-xl font-semibold">Teaching support</h2>
               <TeacherCommand scope={{ purpose: "TEACHER_DRAFT", language: "en", code, token, round_id: state.round_id }}
                 disabled={busy} onBusy={setInterpreting}
-                onIntent={(intent) => setStartProposal(intent?.action === "START_ROUND")}
+                onIntent={async (intent) => {
+                  setStartProposal(intent?.action === "START_ROUND");
+                  if (intent?.action === "REQUEST_INTERVENTION" && intent.minutes) {
+                    setMinutes(intent.minutes);
+                    await requestPlan(intent.minutes, intent.concept_ids[0]);
+                  }
+                }}
                 title="Confirmed assessment instruction" />
-              {startProposal && (
+              {startProposal && state.status === "LOBBY" && (
                 <div className="flex gap-2">
                   <button type="button" className={primary} disabled={busy || interpreting}
                     onClick={() => act("start")}>Confirm and start timer</button>
@@ -171,8 +214,39 @@ export function TeacherLobby({ code }: { code: string }) {
                     onClick={() => setStartProposal(false)}>Dismiss</button>
                 </div>
               )}
+              <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+                event.preventDefault();
+                void requestPlan(minutes);
+              }}>
+                <label className="text-sm font-semibold">Teaching time (minutes)
+                  <input type="number" className={field} min={1} max={15} step={1} required
+                    value={minutes || ""} onChange={(event) => setMinutes(Number(event.target.value))} />
+                </label>
+                <button type="submit" className={secondary} disabled={planBusy}>Get teaching plan</button>
+              </form>
+              <SessionError error={planError} retry={() => { void requestPlan(minutes); }} />
+              {planBusy && <p role="status">Preparing the teaching plan…</p>}
+              {plan && (
+                <div className="space-y-3" aria-label="Teaching plan">
+                  <h3 className="font-semibold">{plan.minutes}-minute teaching plan</h3>
+                  <SpeechOutput language="en" text={plan.steps.length
+                    ? `${plan.steps[0].affected_count} assessed participants support the first recommended review. ${plan.steps[0].explanation}`
+                    : plan.message} />
+                  <p>{plan.planned_minutes} minutes planned of {plan.minutes} available</p>
+                  <ol className="space-y-3">{plan.steps.map((item) => (
+                    <li key={item.intervention_id}>
+                      <h4 className="font-semibold">{item.estimated_minutes} min · {item.explanation}</h4>
+                      <p>{item.affected_count} participants with this finding · {item.downstream_count} downstream concepts
+                        {item.affected_count < 3 ? " · Limited evidence" : ""}</p>
+                      {item.analogy && <p>{item.analogy}</p>}
+                      <ul className="list-disc pl-5">{item.steps.map((step) => <li key={step}>{step}</li>)}</ul>
+                      {item.demonstration && !item.steps.includes(item.demonstration) && <p>Demonstration · {item.demonstration}</p>}
+                    </li>
+                  ))}</ol>
+                  {!!plan.reassessment_minutes && <p>Reserve {plan.reassessment_minutes} minute for a brief follow-up check.</p>}
+                </div>
+              )}
             </section>
-          )}
         </>
       )}
     </Workspace>

@@ -1,7 +1,7 @@
 import { isRecord, requestApi } from "./client";
 import type { Language } from "./sessions";
 
-const actions = ["CREATE_DRAFT", "MODIFY_DRAFT", "CONFIRM_DRAFT", "START_ROUND", "CLARIFY", "UNSUPPORTED"] as const;
+const actions = ["CREATE_DRAFT", "MODIFY_DRAFT", "CONFIRM_DRAFT", "START_ROUND", "REQUEST_INTERVENTION", "CLARIFY", "UNSUPPORTED"] as const;
 
 export type DraftContext = {
   topic_id: string | null;
@@ -11,7 +11,7 @@ export type DraftContext = {
 
 export type TeacherIntent = DraftContext & {
   action: typeof actions[number];
-  minutes: null;
+  minutes: number | null;
   threshold: null;
   show_misconception: null;
   message: string;
@@ -25,7 +25,9 @@ export function isTeacherIntent(value: unknown): value is TeacherIntent {
       typeof value.duration_seconds === "number" && Number.isInteger(value.duration_seconds)
       && value.duration_seconds >= 30 && value.duration_seconds <= 300
     ))
-    && value.minutes === null && value.threshold === null && value.show_misconception === null
+    && (value.action === "REQUEST_INTERVENTION"
+      ? typeof value.minutes === "number" && Number.isInteger(value.minutes) && value.minutes >= 1 && value.minutes <= 15
+      : value.minutes === null) && value.threshold === null && value.show_misconception === null
     && typeof value.message === "string";
 }
 

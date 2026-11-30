@@ -18,15 +18,17 @@ async def teacher_intent(
     body: IntentRequest, request: Request, credentials: OptionalBearer, sessions: Service,
 ) -> TeacherIntent:
     status = None
+    focus = None
+    packs = request.app.state.topic_packs
     if body.code is not None:
         if credentials is None:
             raise invalid_capability()
-        status = await run_in_threadpool(sessions.teacher_intent_status, body.code, credentials.credentials)
+        status, focus, pack = await run_in_threadpool(sessions.teacher_intent_context, body.code, credentials.credentials)
+        packs = {pack.id: pack}
     elif request.headers.get("Authorization") is not None:
         raise invalid_capability()
 
     request.app.state.admission_limits.check("intent", 60)
-    packs = request.app.state.topic_packs
     draft = body.draft if body.code is None else None
     if draft and (draft.concept_ids or draft.topic_id):
         pack = packs.get(draft.topic_id)
@@ -54,5 +56,5 @@ async def teacher_intent(
             except TimeoutError as error:
                 raise DomainError(504, "REASONING_TIMEOUT", "Command interpretation timed out. Retry or use basic commands.") from error
         if body.code is not None and credentials is not None:
-            status = await run_in_threadpool(sessions.teacher_intent_status, body.code, credentials.credentials)
-    return validate_intent(result, draft, packs, status)
+            status, focus, _ = await run_in_threadpool(sessions.teacher_intent_context, body.code, credentials.credentials)
+    return validate_intent(result, draft, packs, status, focus)

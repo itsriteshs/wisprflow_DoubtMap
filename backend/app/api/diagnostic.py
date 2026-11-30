@@ -3,6 +3,12 @@ from uuid import UUID
 from fastapi import APIRouter, Request, Response
 
 from app.api.sessions import Service, Token
+from app.domain.errors import DomainError
+from app.providers.capabilities import provider_status
+from app.schemas.dashboard import Dashboard, InterventionPlan, InterventionRequest
+from app.schemas.topics import TopicPack
+from app.services.dashboard import dashboard_view, intervention_plan
+from app.services.investigation import read_investigation
 from app.schemas.diagnostic import Answer, AnswerResult, NextAssignment
 from app.schemas.sessions import SessionCode, SessionInput
 from app.services.conversation import Conversation
@@ -39,3 +45,20 @@ async def submit_answer(code: SessionCode, round_id: UUID, assignment_id: UUID, 
 def skip_question(code: SessionCode, round_id: UUID, assignment_id: UUID, body: SessionInput,
                   token: Token, sessions: Service) -> AnswerResult:
     return Conversation(sessions).skip(code, round_id, assignment_id, token)
+
+@router.get("/dashboard", response_model_exclude_none=False)
+def dashboard(code: SessionCode, round_id: UUID, request: Request, token: Token, sessions: Service) -> Dashboard:
+    with sessions.teacher_round_scope(code, round_id, token) as (db, room, round_, now):
+        pack = TopicPack.model_validate(room.pack_snapshot)
+        mode = provider_status(request.app.state.voice_service.config).mode
+        return dashboard_view(db, round_, sessions._teacher_round(db, round_, now), pack, mode)
+
+
+@router.post("/intervention")
+def intervention(code: SessionCode, round_id: UUID, body: InterventionRequest, token: Token,
+                 sessions: Service, concept_id: str | None = None) -> InterventionPlan:
+    with sessions.teacher_round_scope(code, round_id, token, resolve_deadline=False) as (db, room, round_, _):
+        pack = TopicPack.model_validate(room.pack_snapshot)
+        if concept_id is not None and concept_id not in round_.focus_concept_ids:
+            raise DomainError(400, "INVALID_FOCUS", "Choose a concept from this assessment.")
+        return intervention_plan(pack, read_investigation(db, round_, pack), body.minutes, concept_id)

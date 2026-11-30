@@ -179,11 +179,21 @@ class SessionService:
             self._resolve_deadline(db, classroom, current, now)
             return self._teacher_view(db, classroom, current, now)
 
-    def teacher_intent_status(self, code: str, token: str) -> str:
+    @contextmanager
+    def teacher_round_scope(self, code: str, round_id: UUID | None, token: str, *, resolve_deadline=True):
         with self._session(code) as (db, classroom, now):
             self._authorize(db, classroom, token, "teacher")
+            if round_id is not None and classroom.current_round_id != round_id:
+                raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round for this session.")
             current = db.get(Round, classroom.current_round_id)
-            return "COMPLETE" if current.deadline_at and current.deadline_at <= now else current.status
+            if resolve_deadline:
+                self._resolve_deadline(db, classroom, current, now)
+            yield db, classroom, current, now
+
+    def teacher_intent_context(self, code: str, token: str):
+        with self.teacher_round_scope(code, None, token, resolve_deadline=False) as (_, classroom, current, now):
+            status = "COMPLETE" if current.deadline_at and current.deadline_at <= now else current.status
+            return status, set(current.focus_concept_ids), TopicPack.model_validate(classroom.pack_snapshot)
 
     def student_state(self, code: str, token: str) -> StudentSession:
         with self._session(code) as (db, classroom, now):
@@ -205,7 +215,7 @@ class SessionService:
                 raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round.")
             if db.get(RoundMember, (round_id, participant.id)) is None:
                 raise wrong_scope()
-            current = db.get(Round, round_id)
+            current = db.get(Round, round_id, with_for_update=True)
             self._resolve_deadline(db, classroom, current, now)
             yield db, classroom, current, participant, now
 

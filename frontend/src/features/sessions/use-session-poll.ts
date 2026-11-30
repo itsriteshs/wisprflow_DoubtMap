@@ -10,6 +10,7 @@ type Sample<T> = { data: T; timing: RoundTiming | null };
 
 export function useSessionPoll<T extends SessionResponse>(
   request: ((signal: AbortSignal) => Promise<T>) | null,
+  stopWhenComplete = false,
 ) {
   const [sample, setSample] = useState<Sample<T> | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -37,15 +38,18 @@ export function useSessionPoll<T extends SessionResponse>(
       clearTimeout(timer);
       inFlight = true;
       let terminalError = false;
+      let finished = false;
       const sentAt = performance.now();
       try {
         const data = await request!(AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]));
         if (lifetime.signal.aborted) return;
         const { server_now, deadline_at, version, round_id } = data.round_state;
+        finished = stopWhenComplete && data.round_state.status === "COMPLETE";
         const timing = deadline_at ? roundTiming(server_now, deadline_at, sentAt, performance.now()) : null;
         setSample((previous) => {
           if (previous && previous.data.round_state.round_id === round_id
-              && previous.data.round_state.version > version) return previous;
+              && (previous.data.round_state.version > version ||
+                (previous.data.round_state.version === version && previous.data.round_state.server_now > server_now))) return previous;
           return { data, timing };
         });
         setError(null);
@@ -60,7 +64,7 @@ export function useSessionPoll<T extends SessionResponse>(
         if (queued) {
           queued = false;
           schedule(0);
-        } else if (!terminalError) {
+        } else if (!terminalError && !finished) {
           schedule(failures ? Math.min(15_000, 2_000 * 2 ** (failures - 1)) : 2_000);
         }
       }
@@ -76,7 +80,7 @@ export function useSessionPoll<T extends SessionResponse>(
       window.removeEventListener("focus", refresh.current);
       document.removeEventListener("visibilitychange", refresh.current);
     };
-  }, [request]);
+  }, [request, stopWhenComplete]);
 
   return { sample, error, refresh: useCallback(() => refresh.current(), []) };
 }

@@ -77,7 +77,7 @@ function isCount(value: unknown): boolean {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
-function isRound(value: unknown): value is RoundState {
+export function isRound(value: unknown): value is RoundState {
   return isRecord(value) && isCount(value.joined_count) && isCount(value.completed_count)
     && (value.expected_size === null || isPositiveInteger(value.expected_size)) && isStudentRound(value);
 }

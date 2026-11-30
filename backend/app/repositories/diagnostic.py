@@ -1,6 +1,7 @@
 from sqlalchemy import func, select, update
 
 from app.models.diagnostic import Assignment, Attempt, Diagnosis
+from app.models.sessions import RoundMember
 
 
 def open_assignment(db, round_id, participant_id):
@@ -11,13 +12,14 @@ def open_assignment(db, round_id, participant_id):
 
 
 def finish_assignment(db, assignment, now, status, *, outcome="INSUFFICIENT", misconception=None,
-                      evidence=None, rationale="No classification was recorded.", method="UNAVAILABLE", version=1):
+                      evidence=None, prerequisite_hints=None, rationale="No classification was recorded.", method="UNAVAILABLE", version=1):
     assignment.status = status
     assignment.finished_at = now
     db.add(Diagnosis(assignment_id=assignment.id, concept_id=assignment.concept_id,
                      outcome=outcome, misconception_id=misconception, evidence_refs=evidence or [],
                      strength="INSUFFICIENT" if outcome == "INSUFFICIENT" else "SUPPORTED",
-                     rationale=rationale, method=method, rubric_version=version, created_at=now))
+                     rationale=rationale, method=method, rubric_version=version, created_at=now,
+                     suspected_prerequisite_ids=prerequisite_hints or []))
 
 
 def abandon_pending(db, assignment_id):
@@ -35,6 +37,6 @@ def expire_assignments(db, round_id, now, version):
 
 
 def completed_count(db, round_id):
-    return db.scalar(select(func.count(func.distinct(Assignment.participant_id))).where(
-        Assignment.round_id == round_id, Assignment.status == "COMPLETE",
+    return db.scalar(select(func.count()).select_from(RoundMember).where(
+        RoundMember.round_id == round_id, RoundMember.completed_at.is_not(None),
     ))

@@ -100,6 +100,7 @@ class RoundMember(Base):
     participant_id: Mapped[UUID] = mapped_column(primary_key=True, index=True)
     session_id: Mapped[UUID]
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RetiredSessionCode(Base):

@@ -5,15 +5,18 @@ from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
 
 from app.domain.errors import DomainError
 from app.models.diagnostic import Assignment, Attempt, SchedulerEvent
+from app.models.sessions import RoundMember
 from app.repositories.diagnostic import abandon_pending, finish_assignment, open_assignment
 from app.schemas.diagnostic import Answer, AnswerResult, AssignmentView, DiagnosticResult, NextAssignment
 from app.schemas.topics import TopicPack
+from app.services.allocation import REASONS, allocate
+from app.services.investigation import read_investigation
 from app.services.diagnostic_reasoning import (
     PROMPT, DiagnosticContext, Turn, needs_initial_probe, question_text, result, rule_diagnosis,
     unresolved, validate_diagnosis,
@@ -23,7 +26,6 @@ from app.services.diagnostic_reasoning import (
 logger = logging.getLogger(__name__)
 
 
-MAX_QUESTIONS = 2
 MIN_ASSIGNMENT_SECONDS = 15
 MIN_FOLLOWUP_SECONDS = 12
 COMPLETE_MESSAGE = "Thank you for participating in the classroom understanding check."
@@ -59,21 +61,6 @@ def view(assignment, round_, participant, now):
     )
 
 
-def select_question(db, pack, round_, participant_id, objectives):
-    taken = set(db.scalars(select(Assignment.concept_id).where(
-        Assignment.round_id == round_.id, Assignment.participant_id == participant_id,
-    )))
-    if len(taken) >= MAX_QUESTIONS:
-        return None
-    counts = dict(db.execute(select(Assignment.concept_id, func.count()).where(
-        Assignment.round_id == round_.id,
-    ).group_by(Assignment.concept_id)).all())
-    candidates = [q for q in pack.questions if q.kind == "INITIAL"
-                  and q.concept_id in round_.focus_concept_ids and q.concept_id not in taken]
-    return min(candidates, key=lambda q: (counts.get(q.concept_id, 0), q.concept_id not in objectives, q.id),
-               default=None)
-
-
 def pending_attempt(db, assignment):
     return db.scalar(select(Attempt).where(
         Attempt.assignment_id == assignment.id, Attempt.turn_index == assignment.followup_count,
@@ -101,21 +88,30 @@ class Conversation:
                     if attempt is None or attempt.lease_expires_at <= now:
                         restore_question(assignment)
                 return NextAssignment(assignment=view(assignment, round_, participant, now), state=assignment.status)
-            if (round_.deadline_at - now).total_seconds() < MIN_ASSIGNMENT_SECONDS:
-                return NextAssignment(assignment=None, state="COMPLETE", reason="TIME")
-            pack = TopicPack.model_validate(room.pack_snapshot)
-            question = select_question(db, pack, round_, participant.id, room.objective_ids)
-            if question is None:
+            member = db.get(RoundMember, (round_id, participant.id))
+            if member.completed_at is not None:
                 return NextAssignment(assignment=None, state="COMPLETE", reason="NO_QUESTIONS")
+            pack = TopicPack.model_validate(room.pack_snapshot)
+            data = read_investigation(db, round_, pack, participant.id)
+            if (round_.deadline_at - now).total_seconds() < MIN_ASSIGNMENT_SECONDS:
+                if data.seen:
+                    member.completed_at = now
+                return NextAssignment(assignment=None, state="COMPLETE", reason="TIME")
+            decision = allocate(data, pack.questions, room.objective_ids)
+            if decision is None:
+                if data.seen:
+                    member.completed_at = now
+                return NextAssignment(assignment=None, state="COMPLETE", reason="NO_QUESTIONS")
+            question = decision.question
             assignment = Assignment(id=uuid4(), round_id=round_id, participant_id=participant.id,
-                                    concept_id=question.concept_id, question_id=question.id,
+                                    concept_id=question.concept_id, question_id=decision.initial.id,
                                     current_question_id=question.id, current_question_text=question_text(question, participant.language),
-                                    status="ASSIGNED", followup_count=0, asked_at=now, allocation_reason="BALANCED")
+                                    status="ASSIGNED", followup_count=0, asked_at=now, allocation_reason=decision.reason)
             db.add(assignment)
             db.flush()
             db.add(SchedulerEvent(id=uuid4(), round_id=round_id, assignment_id=assignment.id,
-                                 reason_code="BALANCED", reason="Initial balanced coverage.",
-                                 score_components={}, created_at=now))
+                                 reason_code=decision.reason, reason=REASONS[decision.reason],
+                                 score_components=decision.event(), created_at=now))
             return NextAssignment(assignment=view(assignment, round_, participant, now), state="ASSIGNED")
 
     def reserve(self, code, round_id, assignment_id, token, body, lease_seconds):
@@ -216,6 +212,7 @@ class Conversation:
                                          "start": start, "end": start + len(span.quote), "quote": span.quote})
                 finish_assignment(db, assignment, now, "COMPLETE", outcome=outcome,
                                   misconception=output.misconception_id, evidence=evidence,
+                                  prerequisite_hints=output.suspected_prerequisite_ids if outcome == "MISCONCEPTION" else [],
                                   rationale=PERSONAL_TEXT.sub("[redacted]", output.rationale),
                                   method=method, version=room.pack_snapshot["version"])
                 answer = AnswerResult(state="COMPLETE", message=COMPLETE_MESSAGE)
@@ -267,6 +264,12 @@ class Conversation:
                             validate_diagnosis(output, context)
                             if needs_initial_probe(context) and output.decision != "FOLLOWUP":
                                 return unresolved(context), "RULE"
+                            curated = rule_diagnosis(context)
+                            if output.decision == "FOLLOWUP" and curated.decision == "MISCONCEPTION":
+                                return curated, "RULE"
+                            if output.decision == "MISCONCEPTION" and output.misconception_id == curated.misconception_id:
+                                hints = sorted(set(output.suspected_prerequisite_ids) | set(curated.suspected_prerequisite_ids))
+                                output = output.model_copy(update={"suspected_prerequisite_ids": hints})
                             return output, "LLM"
                         except (ValueError, DomainError) as error:
                             if isinstance(error, DomainError) and error.code not in {

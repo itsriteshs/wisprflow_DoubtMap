@@ -2,7 +2,7 @@
   "id": "tcp_congestion_control",
   "title": "TCP congestion control",
   "description": "How TCP adjusts its congestion window as it probes for capacity and responds to loss.",
-  "version": 2,
+  "version": 3,
   "concepts": [
     {
       "id": "cwnd",
@@ -155,7 +155,13 @@
             "switches",
             "linearly"
           ],
-          "misconception_id": "SS_LOSS_ONLY"
+          "misconception_id": "SS_LOSS_ONLY",
+          "prerequisite_hints": {
+            "threshold": [
+              "threshold",
+              "ssthresh"
+            ]
+          }
         }
       ],
       "initial_probe_rules": [
@@ -759,7 +765,8 @@
       "steps": [
         "Compare the sender's congestion limit with the receiver's advertised flow-control limit."
       ],
-      "estimated_minutes": 2
+      "estimated_minutes": 2,
+      "demonstration": "Compare the sender's congestion limit with the receiver's advertised flow-control limit."
     },
     {
       "id": "review_threshold",
@@ -770,7 +777,9 @@
       "steps": [
         "Trace cwnd from below the threshold to beyond it and name the growth regime at each step."
       ],
-      "estimated_minutes": 2
+      "estimated_minutes": 2,
+      "demonstration": "Trace cwnd from below the threshold to beyond it and name the growth regime at each step.",
+      "analogy": "Think of shifting gears. The amount can keep increasing after the rule for increasing it changes."
     },
     {
       "id": "review_slow_start",
@@ -781,7 +790,8 @@
       "steps": [
         "Sketch several round trips below the threshold and compare them with the first round trip at the threshold."
       ],
-      "estimated_minutes": 2
+      "estimated_minutes": 2,
+      "demonstration": "Sketch several round trips below the threshold and compare them with the first round trip at the threshold."
     },
     {
       "id": "review_loss",
@@ -792,7 +802,8 @@
       "steps": [
         "Draw a sender, a congested router, and a receiver with spare buffer space. Identify where a packet can be discarded."
       ],
-      "estimated_minutes": 2
+      "estimated_minutes": 2,
+      "demonstration": "Draw a sender, a congested router, and a receiver with spare buffer space. Identify where a packet can be discarded."
     },
     {
       "id": "review_avoidance",
@@ -803,7 +814,8 @@
       "steps": [
         "Compare sequences of window sizes during slow start and congestion avoidance and explain the difference."
       ],
-      "estimated_minutes": 2
+      "estimated_minutes": 2,
+      "demonstration": "Compare sequences of window sizes during slow start and congestion avoidance and explain the difference."
     }
   ]
 }

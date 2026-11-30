@@ -18,7 +18,7 @@ compose up -d --build --wait --wait-timeout 120
 # localhost origin. The browser runner never receives the Docker socket.
 frontend=$(compose ps -q frontend)
 docker run --rm --init --ipc=host --name "$runner" --network "container:$frontend" \
-  --mount "type=bind,source=$control,target=/control" "$image" npm test -- sessions.spec.mjs voice-keyless.spec.mjs teacher-intent.spec.mjs diagnostic.spec.mjs &
+  --mount "type=bind,source=$control,target=/control" "$image" npm test -- sessions.spec.mjs voice-keyless.spec.mjs teacher-intent.spec.mjs diagnostic.spec.mjs classroom-intelligence.spec.mjs &
 test_pid=$!
 
 while [ ! -f "$control/restart-requested" ] && kill -0 "$test_pid" 2>/dev/null; do sleep 1; done

@@ -19,6 +19,7 @@ class DiagnosticRule(PackRecord):
     all_of: tuple[tuple[NonEmptyText, ...], ...] = Field(min_length=1)
     unless: tuple[NonEmptyText, ...] = ()
     misconception_id: NonEmptyText | None = None
+    prerequisite_hints: dict[TopicId, tuple[NonEmptyText, ...]] = Field(default_factory=dict)
 
 
 class Concept(ConceptSummary):
@@ -64,6 +65,8 @@ class Intervention(PackRecord):
     explanation: NonEmptyText
     steps: tuple[NonEmptyText, ...] = Field(min_length=1)
     estimated_minutes: int = Field(ge=1, le=15)
+    analogy: NonEmptyText | None = None
+    demonstration: NonEmptyText | None = None
     simulation_id: TopicId | None = None
 
 
@@ -126,7 +129,9 @@ class TopicPack(TopicSummary):
         misconceptions = {m.id: m for m in self.misconceptions}
         interventions = {item.id: item for item in self.interventions}
         for concept in self.concepts:
-            for rule in concept.diagnostic_rules:
+            for rule in (*concept.diagnostic_rules, *concept.initial_probe_rules):
+                if not set(rule.prerequisite_hints) <= set(concept.prerequisite_ids):
+                    raise ValueError("Diagnostic rules must reference approved prerequisites.")
                 identifier = rule.misconception_id
                 if identifier is not None and (identifier not in misconceptions
                         or misconceptions[identifier].concept_id != concept.id):

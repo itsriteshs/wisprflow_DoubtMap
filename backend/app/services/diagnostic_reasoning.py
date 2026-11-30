@@ -15,8 +15,9 @@ latest turn. Use only eligible misconception IDs and follow their evidence crite
 marked confirm_in_followup requires explicit support after a probe. Once a neutral probe receives
 an explicit answer matching the misconception criterion, decide MISCONCEPTION immediately unless
 the learner negates or corrects the claim. Do not ask again merely to obtain another confirmation.
-A curated_signal, when present, is a prevalidated rule match. Use it to interpret directly stated
-reasoning and compare it with the approved rubric and latest turn. If initial_probe_required is
+A curated_signal, when present, is a prevalidated rule match. If it identifies a misconception
+explicitly affirmed on the latest follow-up, use that finding unless the learner negated or corrected it.
+Compare it with the approved rubric and latest turn. If initial_probe_required is
 true, only FOLLOWUP is appropriate while a neutral probe is available. An answer that mentions
 doubling and loss but omits threshold behavior is incomplete, even if both ideas are correct. Do not classify an initial claim
 that something happens until loss as exclusivity without clarification. Use FOLLOWUP for ambiguity
@@ -105,7 +106,8 @@ def rule_diagnosis(context: DiagnosticContext) -> DiagnosticResult:
     if needs_initial_probe(context):
         return unresolved(context)
     eligible = {item.id: item for item in context.misconceptions}
-    matched = {rule.misconception_id for rule in context.concept.diagnostic_rules if matches_rule(rule, text)}
+    rules = [rule for rule in context.concept.diagnostic_rules if matches_rule(rule, text)]
+    matched = {rule.misconception_id for rule in rules}
     if len(matched) != 1:
         return unresolved(context)
     misconception = matched.pop()
@@ -116,7 +118,12 @@ def rule_diagnosis(context: DiagnosticContext) -> DiagnosticResult:
     if known is None or (known.confirm_in_followup and turn.index == 0):
         return unresolved(context)
     return result("MISCONCEPTION", "The confirmed response explicitly supported the approved misconception.",
-                  misconception=misconception, evidence=evidence)
+                  misconception=misconception, evidence=evidence).model_copy(update={
+        "suspected_prerequisite_ids": sorted({
+            key for rule in rules for key, phrases in rule.prerequisite_hints.items()
+            if any(phrase.casefold() in text.casefold() for phrase in phrases)
+        }),
+    })
 
 
 def validate_diagnosis(output: DiagnosticResult, context: DiagnosticContext) -> None:

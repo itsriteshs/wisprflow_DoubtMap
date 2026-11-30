@@ -71,6 +71,7 @@ class Diagnosis(Base):
     concept_id: Mapped[str]
     outcome: Mapped[str]
     misconception_id: Mapped[str | None]
+    suspected_prerequisite_ids: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     evidence_refs: Mapped[list[dict]] = mapped_column(JSONB)
     strength: Mapped[str]
     rationale: Mapped[str] = mapped_column(Text)

@@ -1,6 +1,6 @@
 # DoubtMap
 
-DoubtMap is a voice-first classroom feedback prototype. Teachers create a TCP congestion-control assessment with voice commands or manual controls. Students join a timed room, answer approved questions by voice or text, and receive a follow-up when more reasoning is needed.
+DoubtMap is a voice-first classroom feedback prototype. Teachers create a TCP congestion-control assessment with voice commands or manual controls. Students join a timed room, answer approved questions by voice or text, and receive a follow-up when more reasoning is needed. Classroom evidence guides later questions and feeds a live teacher concept map and teaching plan.
 
 ## Start locally
 
@@ -78,6 +78,14 @@ Say “Yes, start,” review the proposal, and click **Confirm and create lobby*
 ## Student diagnostics without provider credentials
 
 Create and start a fresh TCP room using the teacher's manual controls. Choose **Use text instead** on the student page. Basic checking uses curated reasoning patterns and approved follow-ups. The browser keeps the same response ID when retrying a failed submission. Refresh restores the current question from PostgreSQL. If you skip or the round expires, the student sees neutral feedback. Keep contact details and names out of classroom responses.
+
+## Investigate evidence and plan a review
+
+Open a fresh TCP session and leave the teacher tab on the session page. The concept map initially shows untested concepts. Have several consenting participants join in separate browser contexts and answer approved questions. The map updates when the database records decisions. Select a concept to see its classified denominator, pending assignments, insufficient responses, and participants who have yet to be assigned that concept.
+
+The scheduler first balances coverage. Later it considers classified responses, pending work, mixed findings, emerging misconceptions, and approved prerequisite hints. A hint can lead to a question on a prerequisite. It cannot establish a finding for that prerequisite. The investigation panel shows actual reasons from saved assignment decisions. Rates describe the assessed sample under adaptive allocation. Groups smaller than three show counts with a limited-evidence label.
+
+In **Teaching support**, enter a time from 1 to 15 minutes or use the existing microphone and transcript review. Try “I have five minutes left. What should I explain again?” You can also type the command. The server ranks approved activities from the current evidence and returns the activities that fit. Replay reads a summary from those results, where device voices are available. The teacher retains the completed dashboard after ending the assessment.
 
 ## Run the checks
 

@@ -269,3 +269,19 @@ def test_loss_only_answer_requires_probe_even_when_provider_calls_it_correct(cli
     with Session(engine) as db:
         assert db.get(Diagnosis, UUID(question["assignment_id"])) is None
     client.portal.call(transport.aclose)
+
+
+def test_redundant_provider_probe_uses_explicit_curated_followup_evidence(client):
+    def respond(request):
+        prompt = json.loads(json.loads(request.content)["messages"][-1]["content"])
+        return completion(decision="FOLLOWUP", evidence=[], followup_question_id=prompt["allowed_followups"][0]["id"])
+    access, transport = reasoner_fixture(respond)
+    base, _, (student,) = setup(client)
+    first = next_question(client, base, student)
+    probe = send(client, base, student, first, response_body(first, "It doubles until packet loss happens.")).json()["assignment"]
+    followup = response_body(probe, "It continues doubling even after the threshold.")
+    assert send(client, base, student, probe, followup, access).json()["state"] == "COMPLETE"
+    verify(first, "MISCONCEPTION", "SS_LOSS_ONLY", count=2)
+    with Session(engine) as db:
+        assert db.get(Diagnosis, UUID(first["assignment_id"])).suspected_prerequisite_ids == ["threshold"]
+    client.portal.call(transport.aclose)
