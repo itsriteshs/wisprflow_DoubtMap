@@ -31,3 +31,5 @@ Enable `GEMINI_SYNTHESIS_ENABLED=true` separately for the optional teacher summa
 ## Phase 11B
 
 The backend migrates through `0009_educational_analysis`. Release deploys set the same non-secret `DOUBTMAP_RELEASE_SHA` on both services. Compare `release_revision` in capabilities and the `X-DoubtMap-Frontend-Release` response header. Runtime uses the existing public AI policy and exact trusted HTTPS origin. `CLASSROOM_SYNTHESIS_PROVIDER=groq` enables the optional aggregate teaching priority with existing limits. The deployed workflow requires no voice access code. Keep Gemini unset unless explicitly configuring its optional integration.
+
+A frontend-only hotfix can retain the verified backend when the backend source tree is identical. Record and verify each service revision individually in that case.
