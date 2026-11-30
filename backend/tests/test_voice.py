@@ -237,6 +237,16 @@ def test_hosted_origin_is_exact_and_still_requires_the_private_invite(setup):
     assert len(provider.calls) == 1
 
 
+def test_public_voice_requires_configured_origin_and_accepts_no_code(setup):
+    client, service, provider, headers = setup
+    service.config.public_ai_enabled = True
+    service.config.ai_trusted_origin = "https://class.up.railway.app"
+    origin = service.config.ai_trusted_origin
+    assert upload(client, {"Origin": origin}).status_code == 200
+    assert upload(client, {"Origin": "https://other.example"}).status_code == 403
+    assert len(provider.calls) == 1
+
+
 def test_invite_failures_are_limited_without_spending_provider_quota(setup):
     client, service, provider, headers = setup
     wrong = {**headers, "X-Voice-Invite": "wrong"}
