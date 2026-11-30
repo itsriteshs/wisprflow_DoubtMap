@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Iterable
 
 from app.schemas.foundation import ConceptSummary, TopicSummary
-from app.schemas.topics import ApprovedGraph, PublicEdge, TopicPack
+from app.schemas.topics import ApprovedGraph, PreviewQuestion, PublicEdge, TopicPack
 
 
 def load_topic_packs() -> dict[str, TopicPack]:
@@ -48,6 +48,9 @@ def approved_graph(pack: TopicPack, objective_ids: Iterable[str]) -> ApprovedGra
             question.text_by_language["en"] for question in pack.questions
             if question.kind == "INITIAL" and question.concept_id in objectives
         ),
+        question_bank=tuple(PreviewQuestion(id=question.id, concept_id=question.concept_id, kind=question.kind,
+                                           text=question.text_by_language["en"], languages=tuple(sorted(question.text_by_language)))
+                            for question in pack.questions if question.concept_id in visible),
         edges=tuple(
             PublicEdge.model_validate({"from": edge.prerequisite, "to": edge.dependent})
             for edge in pack.edges if {edge.prerequisite, edge.dependent} <= visible

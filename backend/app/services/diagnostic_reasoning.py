@@ -21,8 +21,17 @@ Compare it with the approved rubric and latest turn. If initial_probe_required i
 true, only FOLLOWUP is appropriate while a neutral probe is available. An answer that omits
 part of the approved reasoning is incomplete. Treat an initial claim of exclusivity as ambiguous
 unless the approved criteria and exact evidence support it. Use FOLLOWUP for ambiguity
-when available. For FOLLOWUP select a supplied follow-up ID, return an empty evidence array, and use
-null followup_text and misconception_id. Keep rationale to one short sentence. Never invent
+when available. Always set turn_outcome independently of whether another question is useful:
+UNDERSTOOD for complete semantic reasoning, PARTIALLY_UNDERSTOOD for a specific correct idea with
+a material omission or acknowledged doubt, MISCONCEPTION for an explicit approved incorrect claim,
+and INSUFFICIENT_EVIDENCE for irrelevant speech, unsupported guesses or no relevant reasoning.
+Accept natural paraphrases and implied equations where the stated relationship is correct.
+For any meaningful outcome cite a short exact quote from the latest confirmed answer. For FOLLOWUP
+select a supplied follow-up ID and use null followup_text. Keep misconception_id null unless the
+turn_outcome is MISCONCEPTION. Mark tentative when relevant evidence needs clarification.
+Give short distinct demonstrated, missing, educational_explanation and clarification fields, using
+null when inapplicable. Explanations must be consistent with the approved rubric and use no grading.
+Keep rationale to one short sentence. Never invent
 questions, relationships, or evidence. When evidence is insufficient and no follow-up is available
 return INSUFFICIENT. Leave suspected_prerequisite_ids empty unless directly relevant. No grading."""
 
@@ -44,6 +53,8 @@ class DiagnosticContext:
     turns: list[Turn]
     language: str
     remaining_seconds: int
+    topic_title: str = ""
+    generated: bool = False
 
     def prompt_data(self) -> str:
         rule = rule_diagnosis(self)
@@ -51,6 +62,8 @@ class DiagnosticContext:
                   "evidence": [item.model_dump() for item in rule.evidence]} if rule.evidence else None
         return json.dumps({
             "curated_signal": signal,
+            "approved_topic": self.topic_title,
+            "question_id": self.current_question.id,
             "initial_probe_required": needs_initial_probe(self),
             "concept": self.concept.model_dump(exclude={"diagnostic_rules", "initial_probe_rules"}),
             "question_rubric": self.current_question.rubric,
@@ -127,6 +140,8 @@ def rule_diagnosis(context: DiagnosticContext) -> DiagnosticResult:
 
 
 def validate_diagnosis(output: DiagnosticResult, context: DiagnosticContext) -> None:
+    from app.services.evidence import SUBSTANTIVE, educational_outcome
+
     turns = {turn.index: turn.transcript for turn in context.turns}
     latest = context.turns[-1]
     allowed = {item.id: item for item in context.misconceptions}
@@ -137,13 +152,21 @@ def validate_diagnosis(output: DiagnosticResult, context: DiagnosticContext) -> 
         if (not span.quote.strip() or len(span.quote) > 1000 or span.turn_index not in turns
                 or span.quote not in turns[span.turn_index]):
             raise ValueError("Evidence must be quoted from a confirmed turn.")
-    if output.decision in {"UNDERSTOOD", "MISCONCEPTION"}:
+    outcome = educational_outcome(output)
+    if output.decision in SUBSTANTIVE and outcome != output.decision:
+        raise ValueError("The turn outcome conflicts with its decision.")
+    if any(value is not None and (not value.strip() or len(value) > 500) for value in
+           (output.demonstrated, output.missing, output.educational_explanation, output.clarification)):
+        raise ValueError("Invalid feedback text.")
+    if outcome in SUBSTANTIVE:
         final_phrase = CORRECTION.split(latest.transcript)[-1]
-        if (CONTROL_TEXT.search(latest.transcript) or UNCERTAIN.search(final_phrase)
+        if (CONTROL_TEXT.search(latest.transcript) or (outcome != "PARTIALLY_UNDERSTOOD" and UNCERTAIN.search(final_phrase))
                 or not any(span.turn_index == latest.index and span.quote in final_phrase
                            for span in output.evidence)):
             raise ValueError("A classification requires evidence from the student's current reasoning.")
-    if output.decision == "MISCONCEPTION":
+    if outcome == "UNDERSTOOD" and rule_diagnosis(context).decision == "MISCONCEPTION":
+        raise ValueError("Understanding conflicts with the current confirmed reasoning.")
+    if outcome == "MISCONCEPTION":
         if rule_diagnosis(context).decision == "UNDERSTOOD":
             raise ValueError("Misconception conflicts with the current confirmed reasoning.")
         known = allowed.get(output.misconception_id)

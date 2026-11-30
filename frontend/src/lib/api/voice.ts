@@ -2,7 +2,7 @@ import { isRecord, requestApi } from "./client";
 import type { Language } from "./sessions";
 
 export type VoiceScope = {
-  purpose: "TEACHER_DRAFT" | "STUDENT_VOICE_CHECK" | "STUDENT_ANSWER";
+  purpose: "TEACHER_DRAFT" | "STUDENT_VOICE_CHECK" | "STUDENT_ANSWER" | "STUDENT_REFLECTION";
   language?: Language;
   code?: string;
   round_id?: string;

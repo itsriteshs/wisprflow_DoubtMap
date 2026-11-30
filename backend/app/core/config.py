@@ -1,4 +1,6 @@
+import re
 from urllib.parse import urlsplit
+from typing import Literal
 
 from pydantic import Field, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings
@@ -25,7 +27,27 @@ class Settings(BaseSettings):
     ai_max_requests_per_minute: PositiveInt = 15
     ai_max_requests_per_day: PositiveInt = 150
     ai_timeout_seconds: PositiveInt = 12
+    topic_generation_provider: Literal["groq", "gemini"] = "groq"
+    gemini_enabled: bool = False
+    gemini_synthesis_enabled: bool = False
+    gemini_diagnostics_enabled: bool = False
+    diagnostic_provider: Literal["groq", "gemini"] = "groq"
+    classroom_synthesis_provider: Literal["off", "groq", "gemini"] = "off"
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = ""
+    gemini_timeout_seconds: PositiveInt = 20
+    gemini_max_output_tokens: PositiveInt = 4000
+    gemini_max_requests_per_minute: PositiveInt = 3
+    gemini_max_requests_per_day: PositiveInt = 20
     data_retention_hours: PositiveInt = 24
+    doubtmap_release_sha: str = ""
+
+    @field_validator("gemini_model")
+    @classmethod
+    def validate_gemini_model(cls, value: str) -> str:
+        if value and not re.fullmatch(r"gemini-[a-z0-9.-]{1,64}", value):
+            raise ValueError("Supply a Gemini model ID without a path.")
+        return value
 
     @field_validator("ai_trusted_origin")
     @classmethod
@@ -33,9 +55,10 @@ class Settings(BaseSettings):
         if not value:
             return value
         parsed = urlsplit(value)
-        if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
-                or value != f"https://{parsed.netloc}" or any(char.isspace() for char in value)):
-            raise ValueError("Set AI_TRUSTED_ORIGIN to one HTTPS origin without a path.")
+        loopback_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if ((parsed.scheme != "https" and not loopback_http) or not parsed.hostname or parsed.username is not None
+                or value != f"{parsed.scheme}://{parsed.netloc}" or any(char.isspace() for char in value)):
+            raise ValueError("Set AI_TRUSTED_ORIGIN to one HTTPS or HTTP loopback origin without a path.")
         return value
 
     @property

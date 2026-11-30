@@ -34,7 +34,7 @@ export function micError(error: unknown): string {
   switch (error.name) {
     case "NotAllowedError":
     case "PermissionDeniedError":
-      return "Microphone permission was denied. Allow it in your browser settings or use text.";
+      return "Microphone permission was denied. Allow it for this site in the browser. If it is still blocked, check your device’s microphone privacy settings or use text.";
     case "NotFoundError":
     case "DevicesNotFoundError":
       return "No microphone was found. Connect a microphone or use text.";

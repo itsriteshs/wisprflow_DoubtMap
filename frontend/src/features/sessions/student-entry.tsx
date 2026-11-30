@@ -1,13 +1,16 @@
 "use client";
 
+import { MicrophoneTest } from "@/features/voice/voice-input";
+
 import { useCallback, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { StudentConversation } from "./student-conversation";
+import { StudentRecap } from "./student-recap";
 import { classroomConversation } from "@/lib/api/conversation";
 import { ApiError } from "@/lib/api/client";
 import { languages, sessionCode, sessionsApi, type Language } from "@/lib/api/sessions";
-import { makeToken, rememberToken, storedToken, useStoredToken } from "./browser-session";
+import { makeToken, rememberToken, storedToken, temporarySession, useStoredToken } from "./browser-session";
 import { card, Countdown, field, primary, secondary, SessionError, Workspace } from "./ui";
 import { useSessionPoll } from "./use-session-poll";
 
@@ -36,6 +39,7 @@ export function JoinByCode() {
         </div>
         <SessionError error={error} />
         <button type="submit" className="button-blue w-full">Continue</button>
+        <MicrophoneTest />
       </form>
     </Workspace>
   );
@@ -48,6 +52,7 @@ export function StudentEntry({ code }: { code: string }) {
   const [language, setLanguage] = useState<Language>("en");
   const [consent, setConsent] = useState(false);
   const [dismissedRound, setDismissedRound] = useState<string | null>(null);
+  const [priorSelection, setPriorSelection] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [joinError, setJoinError] = useState<unknown>(null);
   const request = useCallback((signal: AbortSignal) => sessionsApi.student(code, token!, signal), [code, token]);
@@ -87,6 +92,9 @@ export function StudentEntry({ code }: { code: string }) {
   const unknownCredential = error instanceof ApiError && error.status === 401;
   const terminal = error instanceof ApiError && [403, 404, 410, 422].includes(error.status);
   const state = sample?.data.round_state;
+  const priorRound = sample?.data.previous_round_id ?? null;
+  const viewingPrior = Boolean(priorRound && state?.status !== "ACTIVE" && priorSelection === state?.round_id);
+  const recapRound = viewingPrior ? priorRound : state?.status === "COMPLETE" && sample?.data.is_round_member ? state.round_id : null;
   const joined = sample && state && token && !unknownCredential && !terminal;
   const checking = token && !sample && !error;
 
@@ -113,6 +121,7 @@ export function StudentEntry({ code }: { code: string }) {
       )}
       {joined && (
         <section className={`${card} space-y-3`}>
+          {temporarySession("student", code) && <p role="status">Browser storage is unavailable. Keep this tab open to keep your place.</p>}
           <h2 className="font-semibold">{sample.data.topic_title}</h2>
           {state.kind === "REASSESS" && !sample.data.is_round_member && state.status !== "COMPLETE" && (
             dismissedRound === state.round_id ? <p role="status">You skipped the optional follow-up check.</p> : (
@@ -125,23 +134,24 @@ export function StudentEntry({ code }: { code: string }) {
             )
           )}
           {sample.data.is_round_member && state.status === "LOBBY" && <p role="status">Waiting for your teacher to start the assessment.</p>}
-          {sample.data.is_round_member && state.status === "ACTIVE" && (
-            <>
-              <p role="status">Assessment in progress.</p>
-              {sample.timing && <>
-                <Countdown timing={sample.timing} />
-                <StudentConversation key={state.round_id}
-                  code={code} roundId={state.round_id} token={token}
-                  deadline={sample.timing.measuredAt + sample.timing.deadline - sample.timing.serverNow}
-                />
-              </>}
-
-            </>
-          )}
-          {state.status === "COMPLETE" && <>
-            <p role="status">The assessment has ended.</p>
-            {state.kind === "INITIAL" && <p>Your understanding check is complete. Your teacher may start a follow-up check.</p>}
+          {state.status === "ACTIVE" && <>
+            <p role="status">Assessment in progress.</p>
+            {sample.timing && <Countdown timing={sample.timing} />}
           </>}
+          {state.status === "COMPLETE" && <p role="status">The assessment has ended.</p>}
+          {priorRound && state.status !== "ACTIVE" && <button type="button" className={secondary} aria-expanded={viewingPrior}
+            onClick={() => setPriorSelection(viewingPrior ? null : state.round_id)}>
+            {viewingPrior ? "Close earlier recap" : "View earlier learning recap"}
+          </button>}
+          {recapRound && <StudentRecap key={`recap:${recapRound}`} code={code} roundId={recapRound}
+            token={token} language={sample.data.language} />}
+          {sample.data.is_round_member && state.status !== "LOBBY" && sample.timing && (
+            <StudentConversation key={`conversation:${state.round_id}`}
+              code={code} roundId={state.round_id} token={token}
+              deadline={sample.timing.measuredAt + sample.timing.deadline - sample.timing.serverNow}
+              closed={state.status === "COMPLETE"} language={sample.data.language}
+            />
+          )}
           <p className="text-sm text-slate-600">Language preference {languages[sample.data.language]}</p>
         </section>
       )}
@@ -161,6 +171,7 @@ export function StudentEntry({ code }: { code: string }) {
           <SessionError error={joinError} />
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="button-blue w-full" disabled={busy}>{busy ? "Joining…" : "Join assessment"}</button>
+            <MicrophoneTest />
             <Link href="/" className="text-sm underline">Skip participation</Link>
           </div>
         </form>

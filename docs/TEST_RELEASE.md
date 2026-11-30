@@ -66,3 +66,11 @@ Use a fresh test room and consenting adults. Keep the private voice access code 
 7. For iPhone Safari, use a trusted HTTPS origin and a fresh test room from that origin. Verify the QR link, consent, microphone permission, Safari recording format, review, replay if available, timeout and follow-up. Any temporary tunnel requires explicit approval. An emulated viewport or headless WebKit result is separate evidence.
 
 Use `DOUBTMAP_SCREENSHOT_DIR=/absolute/screenshot-directory ./scripts/test-e2e.sh` to save screenshots of the keyless browser scenario and the masked synthetic transcript review. The test checks the landing page at 320, 375, 390, 768, 1024 and 1440 px and captures working assessment screens from disposable test rooms.
+
+## Phase 11 physical microphone walkthrough
+
+For Mac Chrome, Mac Safari, iPhone Safari and Android Chrome, open the authorized HTTPS classroom origin or use localhost on the Mac. Open **Test microphone** from the teacher draft or student join screen. Allow microphone access, select the intended device, watch the input level, record a phrase, stop and listen locally. Reconnect Bluetooth or change the default during a second attempt; there should be a recoverable error for an ended track.
+
+In an authorized voice-enabled room, record “I am eating chocolate,” the TCP command with “23 students,” and an authentic Tamil, Hindi or code-mixed explanation. Compare the captured audio to the words, inspect the detected language, try confirming an uncertain transcript as-is and then edit a separate take. Compare a quiet/blank take, background the tab during recording, verify keyboard navigation and confirm the microphone stops. The tester records device/browser, outcome and sanitized error code only. Consented checks with another person on an independent browser context verify membership and the shared countdown.
+
+See [PHASE11_AUDIT.md](PHASE11_AUDIT.md) for the automated, live-provider and device results. Use `DOUBTMAP_SCREENSHOT_DIR=/absolute/path ./scripts/test-e2e.sh` for browser visual evidence from isolated test rooms.

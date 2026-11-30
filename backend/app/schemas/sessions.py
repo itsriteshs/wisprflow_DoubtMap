@@ -27,6 +27,9 @@ class CreateSession(SessionInput):
     objective_ids: list[TopicId] = Field(min_length=1, max_length=50)
     duration_seconds: Duration
     expected_size: ExpectedSize | None = None
+    draft_revision: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
+    mode: Literal["QUICK", "BALANCED", "OPEN"] = "QUICK"
+    final_reflection: Annotated[bool, Field(strict=True)] = False
 
     @field_validator("teacher_token")
     @classmethod
@@ -37,6 +40,8 @@ class CreateSession(SessionInput):
     def validate_objectives(self) -> Self:
         if len(set(self.objective_ids)) != len(self.objective_ids):
             raise ValueError("Learning objectives must be unique.")
+        if self.topic_id.startswith("generated_") != (self.draft_revision is not None):
+            raise ValueError("A generated topic requires its reviewed draft revision.")
         return self
 
 
@@ -141,3 +146,4 @@ class StudentSession(JoinedSession):
     is_round_member: bool
     language: Language
     topic_title: str
+    previous_round_id: UUID | None = None

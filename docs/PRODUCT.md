@@ -42,3 +42,7 @@ Teacher says 'Check slow start and congestion avoidance for two minutes.' Previe
 
 ## Round 2 artifacts
 Public GitHub; original meaningful code (~300+ lines); docker-compose.yml; .env.example; no secrets; UI opens at mapped port, startup no .env; YouTube public/unlisted <=3 min; searchable-text PDF <=30 pages and <=10MB with problem/solution, users and addressable market, provider/cost/outage risks, launch plan; optional public live URL same prototype, keep working during evaluation. Only submit once verified. Source: supplied screenshots.
+
+## Phase 11 recovery
+
+The teacher workflow now includes a device check, exact local recording playback, uncertainty acknowledgement, class size from instructions, and an expanded preview. With a configured generator a teacher can review and approve a custom lesson, including its questions and reasoning criteria. Curated TCP and Newton remain available in keyless mode. Students can complete early, submit an optional reflection, and see private evidence-based feedback after the round finishes checking. Within the classroom report, answered participants, completed checks, pending work and provider failures have separate meanings. The physical microphone acceptance and production deployment gates are tracked in [PHASE11_AUDIT.md](PHASE11_AUDIT.md).

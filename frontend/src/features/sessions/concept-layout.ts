@@ -1,6 +1,6 @@
 import type { ApprovedGraph } from "@/lib/api/sessions";
 
-export function conceptLayout(graph: ApprovedGraph) {
+export function conceptLayout(graph: ApprovedGraph, vertical = false) {
   const levels = new Map(graph.concepts.map(({ id }) => [id, 0]));
   for (let index = 0; index < graph.concepts.length - 1; index += 1) {
     for (const { from, to } of graph.edges) {
@@ -12,7 +12,10 @@ export function conceptLayout(graph: ApprovedGraph) {
     const level = levels.get(id) ?? 0;
     const row = rows.get(level) ?? 0;
     rows.set(level, row + 1);
-    return { id, label, position: { x: level * 248, y: row * 125 } };
+    const columns = Math.min(graph.concepts.length, 2);
+    return { id, label, position: vertical
+      ? { x: (row % columns) * 235, y: (level * Math.ceil(graph.concepts.length / columns) + Math.floor(row / columns)) * 152 }
+      : { x: level * 270, y: row * 148 } };
   });
 }
 

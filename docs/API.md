@@ -58,3 +58,32 @@ Comparison returns `{initial_round_id,reassessment_round_id,finalized,participat
 Dashboard responses add approved concept labels, explanations, status and prerequisite support counts. `state` extends round state with unique submitted and classified participant totals, pending assignments, concepts with evidence, cluster count, and provider configuration mode. `allocation_summary` groups persisted decisions by concept and reason. It omits individual events, participant identifiers, and timestamps. A null misconception rate indicates zero classified responses. Cluster paraphrases use approved content and are suppressed below three independent participants.
 
 Intervention returns ranked `recommendations`, selected `steps`, `planned_minutes`, and `reassessment_minutes`. Optional query `concept_id` limits the plan to the selected approved focus concept. The endpoint reads actual findings and does not start any assessment. Round completion receipts are counted independently of submissions and classification.
+
+## Phase 11 recovery extensions
+
+| Route | Authorization | Behavior |
+| --- | --- | --- |
+| `POST /teacher/intent` | Existing rules. A generated draft context also requires its teacher capability. | Draft and proposal accept optional/nullable `expected_size`. Approved size is 1–1000. |
+| `POST /teacher/generated-drafts` | Teacher-format bearer capability plus existing trusted-origin AI policy. | Accepts bounded `notes` and explicit `share_with_provider: true`. Returns private `topic_id`, content, provider, preview and SHA-256 revision. |
+| `GET /teacher/generated-drafts/{topic_id}` | Exact draft owner | Returns that proposal, optionally previewed for repeated `objective_ids` query parameters. |
+| `PUT /teacher/generated-drafts/{topic_id}` | Exact draft owner | Validates complete edited `lesson` against its current `revision`. Stale/consumed revisions return 409. Drafts expire after two hours. |
+| `POST /sessions` | Existing creation capability and explicit approval | Adds `draft_revision` for private generated topics, optional `mode` (`QUICK`, `BALANCED`, `OPEN`), and `final_reflection`. Existing defaults create a curated Quick check. |
+| `POST /sessions/{code}/rounds/{round_id}/assignments/{assignment_id}/answer` | Same participant and assignment | Browser sends `Prefer: respond-async`. HTTP 202 acknowledges a durable confirmed submission. A competing identifier or changed replay returns 409. The legacy synchronous path remains available. |
+| `GET /sessions/{code}/rounds/{round_id}/assignments/{assignment_id}/attempts/{attempt_id}` | Same participant and assignment | Returns `PROCESSING`, `FOLLOWUP`, `COMPLETE`, or a technical `FAILED` receipt. A completed assignment can have `participant_complete: false`. |
+| `POST /sessions/{code}/rounds/{round_id}/next` | Round member | May return `REFLECTION` when a configured reflection is available. Near the deadline, the scheduler can finish the check without another question. |
+| `POST /sessions/{code}/rounds/{round_id}/reflection` | Same round member | Saves one confirmed text with `submission_id`, or use `POST .../reflection/skip`. |
+| `GET /sessions/{code}/rounds/{round_id}/student/recap` | Same participant with membership in the requested round | Returns `WAITING`, `FINALIZING` or `READY`. Only READY contains the participant’s own approved explanations and outcomes. No raw transcript is returned. |
+
+Preview retains `questions` and adds `question_bank` with IDs, concept, kind, canonical text and available languages. Dashboard counts unique participants and confirmed turns separately, and adds processing, failed, skipped and expired categories. `supported_clusters` counts clusters with at least three independent participants. `cluster_count` counts all observed clusters. `finalizing` is derived from durable work after submissions close. Capability responses distinguish configuration from timestamps of successful live speech/reasoning requests in the current process.
+
+The acceptance cutoff is the server deadline or teacher end, whichever comes first. Accepted browser submissions can resolve for up to 45 seconds beyond cutoff. Reassessment waits for the initial finalization. Session deletion cancels access and cascades through the durable queue and evidence. The proxy keeps these routes same-origin and forwards inference headers only on the established inference routes and generated-draft creation.
+
+Authorized teachers can request `POST /sessions/{code}/rounds/{round_id}/intervention/synthesis` with the same minute budget as the standard plan. This explicit action can use Gemini for curated topics with at least three independent supporting participants. Only curated actions and their aggregate counts are sent. The response contains validated approved actions and an evidence revision, or `LIMITED` without an external request. Provider failures leave the standard teaching plan available. `GET /capabilities` advertises this feature with `gemini_synthesis: true` when enabled and configured.
+
+## Phase 11B educational reports
+
+An accepted answer still returns 202 with `Prefer: respond-async`. Each checked turn stores an independent educational observation before a neutral follow-up or assignment completion. The observation distinguishes `UNDERSTOOD`, `PARTIALLY_UNDERSTOOD`, `MISCONCEPTION`, and `INSUFFICIENT_EVIDENCE`. Operational failures, skips, and expiry are separate. Public mode requires the configured trusted origin and uses the existing student capability for scope, with or without an invite header. Optional `basic_checking` explicitly selects curated rules. Optional `allow_gemini` authorizes that additional provider only if enabled on the server.
+
+A confirmed reflection accepts an optional `allow_gemini` as well. Its bounded background analysis can produce distinct concept findings. Assessment closure rejects new answers, waits up to the existing 45-second grace for accepted evidence, and persists one final dashboard and one private recap per member.
+
+Dashboard adds per-concept `partial`, `eligible`, `report_status`, automatic `narrative` and `review_plan`, optional `synthesis_note`, and a pseudonymous `evidence_matrix` when the room size permits. The recap adds the number of confirmed turns, reflection participation, unresolved checks, and approved explanations with bounded private evidence excerpts. `previous_round_id` on student state is visible only to members of that earlier round.

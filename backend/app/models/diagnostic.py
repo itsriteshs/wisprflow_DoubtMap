@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Text, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Text, UniqueConstraint, false, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -40,7 +40,10 @@ class Attempt(Base):
         Index("uq_attempt_live_turn", "assignment_id", "turn_index", unique=True,
               postgresql_where=text("state <> 'ABANDONED'")),
         CheckConstraint("turn_index BETWEEN 0 AND 2", name="ck_attempt_turn"),
-        CheckConstraint("state IN ('PROCESSING','COMMITTED','RETRYABLE','ABANDONED')", name="ck_attempt_state"),
+        CheckConstraint("state IN ('PROCESSING','COMMITTED','RETRYABLE','ABANDONED','FAILED')", name="ck_attempt_state"),
+        CheckConstraint("queue_mode IN ('LLM','RULE')", name="ck_attempt_queue_mode"),
+        Index("ix_attempt_queue", "lease_expires_at", "created_at",
+              postgresql_where=text("queue_mode IS NOT NULL AND state = 'PROCESSING'")),
         CheckConstraint("input_mode IN ('VOICE','TEXT') AND transcript_status IN ('CONFIRMED','EDITED')",
                         name="ck_attempt_confirmation"),
     )
@@ -56,13 +59,18 @@ class Attempt(Base):
     lease_nonce: Mapped[UUID | None]
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     response_json: Mapped[dict | None] = mapped_column(JSONB)
+    analysis: Mapped[dict | None] = mapped_column(JSONB)
+    gemini_allowed: Mapped[bool] = mapped_column(server_default=false())
+    queue_mode: Mapped[str | None]
+    error_code: Mapped[str | None]
+    retry_count: Mapped[int] = mapped_column(server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Diagnosis(Base):
     __tablename__ = "diagnoses"
     __table_args__ = (
-        CheckConstraint("outcome IN ('UNDERSTOOD','MISCONCEPTION','INSUFFICIENT')", name="ck_diagnosis_outcome"),
+        CheckConstraint("outcome IN ('UNDERSTOOD','PARTIALLY_UNDERSTOOD','MISCONCEPTION','INSUFFICIENT')", name="ck_diagnosis_outcome"),
         CheckConstraint("(outcome = 'MISCONCEPTION') = (misconception_id IS NOT NULL)", name="ck_diagnosis_misconception"),
         CheckConstraint("method IN ('LLM','RULE','UNAVAILABLE')", name="ck_diagnosis_method"),
         CheckConstraint("strength IN ('SUPPORTED','STRONG','INSUFFICIENT')", name="ck_diagnosis_strength"),
@@ -88,4 +96,24 @@ class SchedulerEvent(Base):
     reason_code: Mapped[str]
     reason: Mapped[str]
     score_components: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Reflection(Base):
+    __tablename__ = "reflections"
+    __table_args__ = (
+        ForeignKeyConstraint(["round_id", "participant_id"],
+                             ["round_members.round_id", "round_members.participant_id"], ondelete="CASCADE"),
+        Index("ix_reflection_queue", "lease_expires_at", postgresql_where=text("analysis_state = 'PROCESSING'")),
+    )
+    round_id: Mapped[UUID] = mapped_column(primary_key=True)
+    participant_id: Mapped[UUID] = mapped_column(primary_key=True)
+    submission_id: Mapped[UUID | None]
+    transcript: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[list[dict]] = mapped_column(JSONB)
+    analysis_state: Mapped[str] = mapped_column(server_default="READY")
+    lease_nonce: Mapped[UUID | None]
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gemini_allowed: Mapped[bool] = mapped_column(server_default=false())
+    error_code: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

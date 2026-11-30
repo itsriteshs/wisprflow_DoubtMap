@@ -23,13 +23,27 @@ def client():
 def test_keyless_draft_modify_and_confirm(client):
     result = client.post(URL, json={"transcript": "Check slow start and congestion avoidance for two minutes."})
     assert result.status_code == 200
-    assert result.json() == pending("CREATE_DRAFT", "Review the updated assessment draft.", **DRAFT).model_dump()
+    assert result.json() == pending("CREATE_DRAFT", "Review the updated assessment draft.", **DRAFT).model_dump() | {"method": "BASIC"}
     result = client.post(URL, json={"transcript": "Make it three minutes.", "draft": DRAFT}).json()
     assert (result["action"], result["duration_seconds"], result["topic_id"], result["concept_ids"]) == (
         "MODIFY_DRAFT", 180, None, [],
     )
     assert client.post(URL, json={"transcript": "Yes, start.", "draft": DRAFT}).json()["action"] == "CONFIRM_DRAFT"
     assert client.post(URL, json={"transcript": "Yes, start."}).json()["action"] == "CLARIFY"
+
+
+def test_keyless_class_size_and_contextual_objective_edits(client):
+    result = client.post(URL, json={
+        "transcript": "Check slow start and congestion avoidance for two minutes for 23 students.",
+    }).json()
+    assert (result["action"], result["duration_seconds"], result["expected_size"]) == ("CREATE_DRAFT", 120, 23)
+    added = client.post(URL, json={"transcript": "Add packet loss", "draft": DRAFT | {"expected_size": 23}}).json()
+    assert added["concept_ids"] == ["slow_start", "avoidance", "loss"]
+    assert added["duration_seconds"] is None and added["expected_size"] is None
+    removed = client.post(URL, json={"transcript": "Remove slow start", "draft": DRAFT}).json()
+    assert removed["concept_ids"] == ["avoidance"]
+    invalid = client.post(URL, json={"transcript": "Check slow start for two minutes for zero students."}).json()
+    assert invalid["action"] == "CLARIFY"
 
 
 @pytest.mark.parametrize("transcript, action", [

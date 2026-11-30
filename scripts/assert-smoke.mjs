@@ -22,6 +22,7 @@ assert.deepEqual(capabilities, {
   mode: "KEYLESS",
   stt: "DISABLED",
   reasoner: "DISABLED",
+  topic_generation: "UNAVAILABLE",
   tts: "CLIENT_DEPENDENT",
   limits: {
     max_concurrent: 2,

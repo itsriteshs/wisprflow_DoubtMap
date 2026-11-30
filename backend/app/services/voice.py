@@ -2,7 +2,7 @@ import asyncio
 from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from hmac import compare_digest
 from math import ceil
 from time import monotonic
@@ -81,7 +81,7 @@ class VoiceBudget:
         self.per_day.append(now)
 
     def apply_provider_backoff(self, error: DomainError) -> None:
-        if error.code == "PROVIDER_RATE_LIMIT" and error.headers:
+        if error.code in {"PROVIDER_RATE_LIMIT", "GEMINI_RATE_LIMIT"} and error.headers:
             seconds = int(error.headers["Retry-After"])
             self.blocked_until = max(self.blocked_until, monotonic() + seconds)
 
@@ -96,6 +96,17 @@ class VoiceService:
         self.failed_invites: deque[float] = deque()
         self.budget = VoiceBudget(config)
         self.verified = False
+        self.stt_last_success_at: datetime | None = None
+        self.reasoning_last_success_at: datetime | None = None
+        self.analysis_error: str | None = None
+
+    def reasoning_requested(self, origin: str, invite: str, basic: bool = False) -> bool:
+        if basic or not self.config.ai_enabled:
+            return False
+        if not invite and voice_access(self.config) != "PUBLIC":
+            return False
+        self.authorize_guard(origin, invite)
+        return True
 
     def authorize_access(self, origin: str, invite: str, *, reasoning: bool = False) -> None:
         config = self.config
@@ -105,6 +116,12 @@ class VoiceService:
             raise DomainError(503, "KEY_NOT_SET", "The speech provider key is missing. Use text instead.")
         if not (config.groq_llm_model if reasoning else config.groq_stt_model).strip():
             raise DomainError(503, "PROVIDER_MODEL", "The requested provider model is unset. Use basic commands or manual controls.")
+        self.authorize_guard(origin, invite)
+
+    def authorize_guard(self, origin: str, invite: str) -> None:
+        config = self.config
+        if not config.ai_enabled:
+            raise DomainError(503, "VOICE_DISABLED", "AI features are disabled. Use the manual controls.")
         if voice_access(config) == "GUARD_NOT_CONFIGURED":
             raise DomainError(503, "VOICE_GUARD_REQUIRED", "Voice access is not configured. Use text instead.")
         trusted = origin == config.ai_trusted_origin if config.ai_trusted_origin else local_origin(origin)
@@ -125,18 +142,18 @@ class VoiceService:
         self.failed_invites.append(now)
         raise DomainError(403, "VOICE_INVITE_REQUIRED", "Enter a valid voice access code or use text.")
 
-    async def context(self, scope: VoiceScope, token: str | None) -> tuple[str, datetime | None]:
+    async def context(self, scope: VoiceScope, token: str | None) -> tuple[tuple[str, ...], datetime | None]:
         if scope.code is None:
             if token is not None:
                 raise invalid_capability()
-            return "", None
+            return (), None
         if token is None:
             raise invalid_capability()
         if scope.purpose == "STUDENT_ANSWER":
             return await run_in_threadpool(
                 self.sessions.assignment_voice_context, scope.code, scope.round_id, scope.assignment_id, token,
             )
-        role = "student" if scope.purpose == "STUDENT_VOICE_CHECK" else "teacher"
+        role = "student" if scope.purpose in {"STUDENT_VOICE_CHECK", "STUDENT_REFLECTION"} else "teacher"
         return await run_in_threadpool(self.sessions.voice_context, scope.code, scope.round_id, token, role)
 
     def timeout(self, deadline: datetime | None) -> float:
@@ -151,15 +168,11 @@ class VoiceService:
     async def transcribe(
         self, scope: VoiceScope, token: str | None, data: bytes, mime: str,
     ) -> Transcription:
-        topic, _ = await self.context(scope, token)
+        terms, _ = await self.context(scope, token)
         audio = await run_in_threadpool(validate_audio, data, mime)
         _, deadline = await self.context(scope, token)
         budget_time = self.timeout(deadline)
         self.budget.reserve()
-        pack = self.sessions.packs.get(topic)
-        terms = pack.speech_terms if pack else dict.fromkeys(
-            term for topic_pack in self.sessions.packs.values() for term in topic_pack.speech_terms
-        )
         vocabulary = ", ".join(terms)[:240]
         try:
             async with asyncio.timeout(budget_time):
@@ -178,4 +191,5 @@ class VoiceService:
         if scope.code:
             await self.context(scope, token)
         self.verified = True
+        self.stt_last_success_at = datetime.now(UTC)
         return result

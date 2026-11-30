@@ -11,6 +11,13 @@ class DashboardState(RoundState):
     pending_count: int
     concepts_with_evidence: int
     supported_clusters: int
+    cluster_count: int
+    submitted_attempt_count: int
+    processing_count: int
+    failed_count: int
+    finalizing: bool
+    reflection_count: int
+    reflections_with_evidence: int
     provider_mode: Literal["FULL", "KEYLESS", "DEGRADED"]
 
 
@@ -19,10 +26,16 @@ class ConceptStats(BaseModel):
     assigned_unique: int
     assessed_unique: int
     understood: int
+    partial: int = 0
+    eligible: int = 0
     misconception: int
     insufficient: int
     untested: int
     pending: int
+    processing: int
+    failed: int
+    skipped: int
+    expired: int
     misconception_rate: float | None
     label: str
     explanation: str
@@ -71,6 +84,11 @@ class Dashboard(BaseModel):
     clusters: list[Cluster]
     recommendations: list[Recommendation]
     allocation_summary: list[AllocationSummary]
+    narrative: list[str] = Field(default_factory=list)
+    evidence_matrix: list[dict[str, str]] = Field(default_factory=list)
+    report_status: Literal["LIVE", "FINALIZING", "READY", "READY_WITH_LIMITATIONS"] = "LIVE"
+    review_plan: list[Recommendation] = Field(default_factory=list)
+    synthesis_note: str | None = None
 
 
 class InterventionRequest(SessionInput):

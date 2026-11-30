@@ -34,7 +34,7 @@ class Edge(PackRecord):
     prerequisite: TopicId = Field(alias="from")
     dependent: TopicId = Field(alias="to")
     rationale: NonEmptyText
-    source_ref: TopicId
+    source_ref: TopicId | None
 
 
 class Question(PackRecord):
@@ -75,10 +75,19 @@ class PublicEdge(PackRecord):
     dependent: TopicId = Field(alias="to")
 
 
+class PreviewQuestion(PackRecord):
+    id: TopicId
+    concept_id: TopicId
+    kind: Literal["INITIAL", "FOLLOWUP", "REASSESS"]
+    text: NonEmptyText
+    languages: tuple[str, ...]
+
+
 class ApprovedGraph(TopicSummary):
     objective_ids: tuple[TopicId, ...]
     edges: tuple[PublicEdge, ...]
     questions: tuple[NonEmptyText, ...] = ()
+    question_bank: tuple[PreviewQuestion, ...] = ()
 
 
 def unique_keys(values, label: str) -> set[str]:
@@ -89,7 +98,8 @@ def unique_keys(values, label: str) -> set[str]:
 
 
 class TopicPack(TopicSummary):
-    source_refs: tuple[Source, ...] = Field(min_length=1)
+    provenance: Literal["CURATED", "TEACHER_REVIEWED"] = "CURATED"
+    source_refs: tuple[Source, ...]
     concepts: tuple[Concept, ...] = Field(min_length=1)
     edges: tuple[Edge, ...]
     questions: tuple[Question, ...] = Field(min_length=1)
@@ -101,13 +111,15 @@ class TopicPack(TopicSummary):
     @model_validator(mode="after")
     def validate_references(self) -> Self:
         sources = unique_keys((source.id for source in self.source_refs), "source ID")
+        if (self.provenance == "CURATED" and not sources) or (self.provenance == "TEACHER_REVIEWED" and sources):
+            raise ValueError("Curated topics require sources. Generated drafts use teacher-reviewed provenance.")
         concepts = {concept.id: concept for concept in self.concepts}
         edges = {(edge.prerequisite, edge.dependent) for edge in self.edges}
         if len(edges) != len(self.edges):
             raise ValueError("Duplicate prerequisite edge.")
         if any(
             edge.prerequisite not in concepts or edge.dependent not in concepts
-            or edge.source_ref not in sources
+            or (edge.source_ref not in sources if self.provenance == "CURATED" else edge.source_ref is not None)
             for edge in self.edges
         ):
             raise ValueError("Invalid prerequisite or source reference.")

@@ -6,7 +6,7 @@ const fixtureTranscript = "Automated fixture: the congestion window grows.";
 
 async function mediaFixture() {
   const browser = await chromium.launch({
-    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    args: ["--use-fake-device-for-media-stream", "--use-file-for-fake-audio-capture=/tests/microphone.wav", "--use-fake-ui-for-media-stream"],
   });
   const context = await browser.newContext({ baseURL: origin, permissions: ["microphone"] });
   await context.addInitScript(() => {
@@ -65,6 +65,22 @@ test("fixture teacher recorder handles permission failure, cancel, 20s auto-stop
   try {
     const page = await context.newPage();
     await page.goto("/teacher/new");
+    let localUploads = 0;
+    const countUpload = (request) => {
+      if (request.url().endsWith("/voice/transcribe")) localUploads += 1;
+    };
+    page.on("request", countUpload);
+    await page.getByRole("button", { name: "Test microphone" }).click();
+    await page.getByRole("button", { name: "Record microphone test" }).click();
+    await recording(page);
+    await expect(page.getByLabel("Microphone input level")).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: "Stop test recording" }).click();
+    await expect(page.getByLabel("Play your recording")).toHaveAttribute("src", /^blob:/);
+    await page.getByRole("button", { name: "Close microphone test" }).click();
+    await expect(page.getByLabel("Play your recording")).toHaveCount(0);
+    expect(localUploads).toBe(0);
+    page.off("request", countUpload);
     await access(page);
     await page.evaluate(() => { window.voiceFixture.denyNext = true; });
     await page.getByRole("button", { name: "Start microphone" }).click();
@@ -82,6 +98,9 @@ test("fixture teacher recorder handles permission failure, cancel, 20s auto-stop
     expect((await response).status()).toBe(200);
     await inactiveTracks(page);
     await expect(page.getByRole("button", { name: "Confirm transcript" })).toBeDisabled();
+    await expect(page.getByLabel("Play your recording")).toHaveAttribute("src", /^blob:/);
+    await page.getByRole("checkbox", { name: "Use this transcript anyway" }).check();
+    await expect(page.getByRole("button", { name: "Confirm transcript" })).toBeEnabled();
     if (process.env.DOUBTMAP_SCREENSHOTS) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.locator(".voice-panel[data-phase=REVIEW]").screenshot({
@@ -133,7 +152,7 @@ test("fixture student voice uses active session auth, stops replay, and discards
     await recording(student);
     await expect(student.getByRole("button", { name: "Stop playback" })).toBeDisabled();
     expect(await student.evaluate(() => window.voiceFixture.cancels)).toBeGreaterThan(before);
-    await student.waitForTimeout(450);
+    await student.waitForTimeout(1_450);
     const response = student.waitForResponse((result) => result.url().endsWith("/api/v1/voice/transcribe"));
     await student.getByRole("button", { name: "Stop recording" }).click();
     expect((await response).status()).toBe(200);

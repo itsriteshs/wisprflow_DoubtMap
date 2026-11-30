@@ -1,16 +1,19 @@
 import asyncio
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.api.sessions import OptionalBearer, Service
 from app.domain.errors import DomainError
-from app.schemas.intent import IntentRequest, TeacherIntent, pending
+from app.schemas.intent import IntentRequest, TeacherIntent, TeacherIntentReport, pending
 from app.schemas.topics import TopicPack
 from app.services.dashboard import recommendations
 from app.services.investigation import read_investigation
 from app.services.intent import INSTRUCTIONS, SESSION_INSTRUCTIONS, approved_context, basic_intent, validate_intent
 from app.services.sessions import invalid_capability
+from app.api.generated import owner
+from app.services.generated import build_pack, read_draft
 
 
 router = APIRouter(prefix="/api/v1/teacher", tags=["teacher"])
@@ -19,7 +22,7 @@ router = APIRouter(prefix="/api/v1/teacher", tags=["teacher"])
 @router.post("/intent")
 async def teacher_intent(
     body: IntentRequest, request: Request, credentials: OptionalBearer, sessions: Service,
-) -> TeacherIntent:
+) -> TeacherIntentReport:
     status = None
     focus = None
     kind = None
@@ -29,6 +32,12 @@ async def teacher_intent(
             raise invalid_capability()
         status, focus, pack, kind = await run_in_threadpool(sessions.teacher_intent_context, body.code, credentials.credentials)
         packs = {pack.id: pack}
+    elif body.draft and body.draft.topic_id and body.draft.topic_id.startswith("generated_"):
+        if credentials is None:
+            raise invalid_capability()
+        proposal = await run_in_threadpool(read_draft, body.draft.topic_id, owner(credentials.credentials), sessions.clock())
+        pack = build_pack(proposal.topic_id, proposal.lesson)
+        packs = {**packs, pack.id: pack}
     elif request.headers.get("Authorization") is not None:
         raise invalid_capability()
 
@@ -43,11 +52,12 @@ async def teacher_intent(
 
     invite = request.headers.get("X-Voice-Invite", "")
     reasoner = request.app.state.reasoner
-    if reasoner is None or not invite:
+    voice = request.app.state.voice_service
+    if reasoner is None or not voice.reasoning_requested(request.headers.get("Origin", ""), invite):
         result = basic_intent(body, packs)
+        method = "BASIC"
     else:
-        voice = request.app.state.voice_service
-        voice.authorize_access(request.headers.get("Origin", ""), invite, reasoning=True)
+        method = "LLM"
         safe_context = body.model_copy(update={"draft": draft})
         with voice.budget.slot():
             voice.budget.reserve()
@@ -57,6 +67,7 @@ async def teacher_intent(
                         TeacherIntent, SESSION_INSTRUCTIONS if body.code else INSTRUCTIONS,
                         approved_context(safe_context, packs, status, kind), concise=body.code is not None,
                     )
+                    voice.reasoning_last_success_at = datetime.now(UTC)
             except DomainError as error:
                 voice.budget.apply_provider_backoff(error)
                 raise
@@ -70,8 +81,8 @@ async def teacher_intent(
     ):
         has_target = await run_in_threadpool(has_reassessment_target, sessions, body.code, credentials.credentials)
         if not has_target:
-            return pending("CLARIFY", "Name an approved concept for the follow-up check.")
-    return proposal
+            proposal = pending("CLARIFY", "Name an approved concept for the follow-up check.")
+    return TeacherIntentReport(**proposal.model_dump(), method=method)
 
 
 def has_reassessment_target(sessions, code, token) -> bool:

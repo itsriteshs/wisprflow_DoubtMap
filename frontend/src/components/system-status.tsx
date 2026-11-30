@@ -66,7 +66,9 @@ export function SystemStatus() {
                   <dd className="inline">{capabilities.value.stt_verified === true ? "Verified this run"
                     : providerLabels[capabilities.value.stt]}</dd></div>
                 <div><dt className="inline font-semibold">Reasoning</dt>{" "}
-                  <dd className="inline">{providerLabels[capabilities.value.reasoner]}</dd></div>
+                  <dd className="inline">{capabilities.value.reasoning_last_success_at
+                    ? `Last checked ${new Date(capabilities.value.reasoning_last_success_at).toLocaleTimeString()}`
+                    : providerLabels[capabilities.value.reasoner]}</dd></div>
                 <div><dt className="inline font-semibold">Read-aloud</dt>{" "}
                   <dd className="inline">Device-dependent</dd></div>
                 <div><dt className="inline font-semibold">Classroom workflows</dt>{" "}

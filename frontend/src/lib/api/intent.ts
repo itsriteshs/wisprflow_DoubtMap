@@ -7,6 +7,7 @@ export type DraftContext = {
   topic_id: string | null;
   concept_ids: string[];
   duration_seconds: number | null;
+  expected_size?: number | null;
 };
 
 export type TeacherIntent = DraftContext & {
@@ -15,6 +16,7 @@ export type TeacherIntent = DraftContext & {
   threshold: Threshold | null;
   show_misconception: boolean | null;
   message: string;
+  method?: "BASIC" | "LLM";
 };
 
 export function isTeacherIntent(value: unknown): value is TeacherIntent {
@@ -25,6 +27,10 @@ export function isTeacherIntent(value: unknown): value is TeacherIntent {
       typeof value.duration_seconds === "number" && Number.isInteger(value.duration_seconds)
       && value.duration_seconds >= 30 && value.duration_seconds <= 300
     ))
+    && (value.expected_size === undefined || value.expected_size === null || (
+      typeof value.expected_size === "number" && Number.isInteger(value.expected_size)
+      && value.expected_size >= 1 && value.expected_size <= 1000
+    ))
     && (value.action === "REQUEST_INTERVENTION"
       ? typeof value.minutes === "number" && Number.isInteger(value.minutes) && value.minutes >= 1 && value.minutes <= 15
       : value.minutes === null)
@@ -33,7 +39,8 @@ export function isTeacherIntent(value: unknown): value is TeacherIntent {
         && (value.show_misconception === null || typeof value.show_misconception === "boolean")
         && (value.threshold !== null || value.show_misconception !== null)
       : value.threshold === null && value.show_misconception === null)
-    && typeof value.message === "string";
+    && typeof value.message === "string"
+    && (value.method === undefined || value.method === "BASIC" || value.method === "LLM");
 }
 
 export function interpretCommand(

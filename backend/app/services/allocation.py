@@ -55,9 +55,10 @@ class Allocation:
         }
 
 
-def allocate(data: Investigation, questions: tuple[Question, ...], objectives: list[str]) -> Allocation | None:
+def allocate(data: Investigation, questions: tuple[Question, ...], objectives: list[str], *,
+             max_concepts: int = MAX_CONCEPTS) -> Allocation | None:
     eligible = {concept: evidence for concept, evidence in data.concepts.items() if concept not in data.seen}
-    if not eligible or len(data.seen) >= MAX_CONCEPTS:
+    if not eligible or len(data.seen) >= max_concepts:
         return None
 
     components = {concept: priority(evidence) for concept, evidence in eligible.items()}
