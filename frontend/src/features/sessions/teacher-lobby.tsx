@@ -252,7 +252,8 @@ export function TeacherLobby({ code }: { code: string }) {
                 : displayed?.state.finalizing ? "Finalizing responses" : "Assessment complete"}
             </p>
             {temporarySession("teacher", code) && <p role="status">Browser storage is unavailable. Keep this tab open to manage the room.</p>}
-            <p data-testid="participant-count">Participants joined <strong className="session-count block">{state.joined_count}</strong></p>
+            <p data-testid="participant-count">Participants joined <strong>{state.joined_count}</strong></p>
+            {displayed && <p className="text-sm">{displayed.state.submitted_attempt_count} confirmed turns · {state.completed_count} completed</p>}
             <p>{sample.data.approved_graph.concepts.filter((item) => (state.kind === "INITIAL" ? sample.data.approved_graph.objective_ids : state.focus_concept_ids).includes(item.id)).map((item) => item.label).join(" · ")}</p>
             {state.expected_size !== null && <p>Expected classroom size {state.expected_size}</p>}
             {state.kind === "REASSESS" && <p>Follow-up assessment · Round {state.number}</p>}
@@ -266,8 +267,11 @@ export function TeacherLobby({ code }: { code: string }) {
               {state.status === "ACTIVE" && (
                 <button type="button" className={primary} disabled={busy || interpreting} onClick={() => act("end")}>End assessment</button>
               )}
-              <button type="button" className={secondary} disabled={busy || interpreting} onClick={() => setConfirmDelete(true)}>Delete session</button>
             </div>
+          </section>
+          </div>
+          <section aria-label="Session management" className="flex flex-col items-start gap-2 border-b border-slate-200 pb-3">
+            <button type="button" className={secondary} disabled={busy || interpreting} onClick={() => setConfirmDelete(true)}>Delete session</button>
             {confirmDelete && (
               <div className="space-y-2 rounded-md bg-amber-50 p-3">
                 <p>Delete this session and its participant records?</p>
@@ -278,7 +282,6 @@ export function TeacherLobby({ code }: { code: string }) {
               </div>
             )}
           </section>
-          </div>
           {sample.data.parent_round_id && (
             <nav aria-label="Assessment round history" className="flex flex-wrap gap-2">
               <button className={secondary} type="button" aria-pressed={!reviewingHistory} disabled={planBusy}

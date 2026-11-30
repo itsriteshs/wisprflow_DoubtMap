@@ -44,7 +44,9 @@ export type TeacherSession = {
   parent_round_id: string | null;
 };
 export type JoinedSession = { participant_id: string; round_state: StudentRoundState };
-export type StudentSession = JoinedSession & { language: Language; topic_title: string; is_round_member: boolean };
+export type StudentSession = JoinedSession & {
+  language: Language; topic_title: string; is_round_member: boolean; previous_round_id?: string | null;
+};
 export type CreateSession = {
   teacher_token: string;
   topic_id: string;
@@ -118,7 +120,8 @@ function isJoinedSession(value: unknown): value is JoinedSession {
 
 function isStudentSession(value: unknown): value is StudentSession {
   return isRecord(value) && typeof value.language === "string" && Object.hasOwn(languages, value.language)
-    && typeof value.topic_title === "string" && typeof value.is_round_member === "boolean" && isJoinedSession(value);
+    && typeof value.topic_title === "string" && typeof value.is_round_member === "boolean"
+    && (value.previous_round_id == null || typeof value.previous_round_id === "string") && isJoinedSession(value);
 }
 
 function authorize(token: string): HeadersInit {

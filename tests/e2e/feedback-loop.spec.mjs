@@ -83,6 +83,13 @@ test("evidence selects a TCP simulation and a returning student supplies matched
     await teacher.getByRole("button", { name: "End assessment" }).click();
     await expect(teacher.getByText("Assessment complete", { exact: true })).toBeVisible();
     await expect(student.getByRole("heading", { name: "Your private learning recap" })).toBeVisible();
+    const recap = student.getByRole("region", { name: "Private learning recap" });
+    await expect(recap).toHaveCount(1);
+    await expect(recap.getByText("Your learning recap is ready.")).toBeVisible();
+    await student.reload();
+    await expect(recap).toHaveCount(1);
+    await expect(recap.getByText("Your learning recap is ready.")).toBeVisible();
+    await expect(recap.getByText(/Loading your learning recap|still being analyzed/)).toHaveCount(0);
     await teacher.getByRole("button", { name: "Get teaching plan" }).click();
     const plan = teacher.getByRole("region", { name: "Teaching plan" });
     await expect(plan.getByRole("heading", { name: "5-minute teaching plan" })).toBeVisible();

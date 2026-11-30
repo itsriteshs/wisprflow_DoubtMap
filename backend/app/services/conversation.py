@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from random import uniform
@@ -15,13 +14,14 @@ from app.domain.errors import DomainError
 from app.core.database import engine
 from app.models.diagnostic import Assignment, Attempt, Diagnosis, Reflection, SchedulerEvent
 from app.models.sessions import ClassroomSession, Round, RoundMember
-from app.repositories.diagnostic import FINALIZATION_GRACE, abandon_pending, finalizing, finish_assignment, open_assignment
+from app.repositories.diagnostic import FINALIZATION_GRACE, abandon_pending, finalizing, finish_assignment, finish_with_evidence, open_assignment
 from app.schemas.diagnostic import (
-    AnswerResult, AssignmentView, DiagnosticResult, NextAssignment, RecapConcept, ReflectionReceipt, StudentRecap,
+    AnswerResult, AssignmentView, DiagnosticResult, NextAssignment, ReflectionReceipt, StudentRecap,
 )
 from app.schemas.topics import TopicPack
 from app.services.allocation import REASONS, allocate, allocate_reassessment
 from app.services.investigation import read_investigation
+from app.services.evidence import PERSONAL_TEXT, observation
 from app.services.diagnostic_reasoning import (
     PROMPT, DiagnosticContext, Turn, needs_initial_probe, question_text, result, rule_diagnosis,
     unresolved, validate_diagnosis,
@@ -37,7 +37,6 @@ MIN_REFLECTION_SECONDS = 10
 RESERVED_REFLECTION_SECONDS = 25
 ROOM_QUEUE_LIMIT = 128
 COMPLETE_MESSAGE = "Thank you for participating in the classroom understanding check."
-PERSONAL_TEXT = re.compile(r"https?://\S+|\b[^\s@]+@[^\s@]+\.[^\s@]+|(?<!\w)\+?\d[\d ()-]{8,}\d(?!\w)", re.I)
 
 
 @dataclass(frozen=True)
@@ -164,7 +163,7 @@ class Conversation:
                 and (room.final_reflection or room.assessment_mode == "OPEN")
                 and round_.deadline_at - now >= timedelta(seconds=minimum_seconds))
 
-    def reflect(self, code, round_id, token, body=None):
+    def reflect(self, code, round_id, token, body=None, *, analyze=False, gemini_allowed=False):
         with self.sessions.student_round_scope(code, round_id, token) as (db, room, round_, participant, now):
             transcript = PERSONAL_TEXT.sub("[redacted]", body.transcript) if body else None
             submission_id = body.submission_id if body else None
@@ -181,7 +180,7 @@ class Conversation:
                 raise DomainError(409, "REFLECTION_UNAVAILABLE", "A reflection is unavailable at this stage.")
             pack = TopicPack.model_validate(room.pack_snapshot)
             evidence = []
-            if transcript:
+            if transcript and not analyze:
                 for concept in pack.concepts:
                     if concept.id not in round_.focus_concept_ids:
                         continue
@@ -194,12 +193,14 @@ class Conversation:
                         start = transcript.index(quote)
                         evidence.append({"concept_id": concept.id, "outcome": result.decision, "start": start,
                                          "end": start + len(quote), "misconception_id": result.misconception_id})
+            processing = bool(transcript and analyze)
             db.add(Reflection(round_id=round_id, participant_id=participant.id, submission_id=submission_id,
-                              transcript=transcript, evidence=evidence, created_at=now))
+                              transcript=transcript, evidence=evidence, created_at=now, gemini_allowed=gemini_allowed,
+                              analysis_state="PROCESSING" if processing else "READY", lease_expires_at=now if processing else None))
             member.completed_at = now
             return ReflectionReceipt(saved=transcript is not None)
 
-    def reserve(self, code, round_id, assignment_id, token, body, lease_seconds, queue_mode=None):
+    def reserve(self, code, round_id, assignment_id, token, body, lease_seconds, queue_mode=None, gemini_allowed=False):
         with self.sessions.student_round_scope(code, round_id, token) as (db, room, round_, participant, now):
             assignment = owned(db, round_id, participant.id, assignment_id)
             existing = db.get(Attempt, body.attempt_id)
@@ -243,6 +244,7 @@ class Conversation:
                     transcript=transcript, input_mode=body.input_mode, transcript_status=body.transcript_status,
                     state="PROCESSING", lease_nonce=nonce if queue_mode is None else None,
                     lease_expires_at=expires if queue_mode is None else now, created_at=now, queue_mode=queue_mode,
+                    gemini_allowed=gemini_allowed,
                 ).on_conflict_do_nothing(index_elements=["id"]).returning(Attempt)
                 existing = db.scalar(stmt)
                 if existing is None:
@@ -275,10 +277,12 @@ class Conversation:
         context = DiagnosticContext(
             concept=next(c for c in pack.concepts if c.id == assignment.concept_id),
             current_question=current,
-            misconceptions=[m for m in pack.misconceptions if m.id in initial.misconception_ids],
+            misconceptions=[m.model_copy(update={"confirm_in_followup": False}) if pack.provenance != "CURATED" else m
+                            for m in pack.misconceptions if m.id in initial.misconception_ids],
             followups=[followups[key] for key in followup_ids if key in followups] if assignment.followup_count < 2 and remaining >= MIN_FOLLOWUP_SECONDS else [],
             turns=[Turn(str(turn.id), turn.turn_index, turn.question_text, turn.transcript) for turn in turns],
-            language=participant.language, remaining_seconds=int(remaining),
+            language=participant.language, remaining_seconds=int(remaining), topic_title=pack.title,
+            generated=pack.provenance != "CURATED",
         )
         return Reservation(nonce, context)
 
@@ -310,6 +314,8 @@ class Conversation:
             restore_question(assignment)
             return None
         attempt.state = "COMMITTED"
+        if method != "UNAVAILABLE":
+            attempt.analysis = observation(output, reservation.context, attempt, assignment, room.pack_snapshot["version"], method)
         time_left = (round_.deadline_at - now).total_seconds()
         if output.decision == "FOLLOWUP" and time_left >= MIN_FOLLOWUP_SECONDS:
             followup = next(q for q in reservation.context.followups if q.id == output.followup_question_id)
@@ -321,20 +327,7 @@ class Conversation:
             answer = AnswerResult(state="FOLLOWUP", assignment=view(assignment, round_, participant, now, followup.text_by_language),
                                   message="Here is a follow-up question.")
         else:
-            turns = {turn.index: turn for turn in reservation.context.turns}
-            outcome = "INSUFFICIENT" if output.decision == "FOLLOWUP" else output.decision
-            evidence = []
-            if outcome != "INSUFFICIENT":
-                for span in output.evidence:
-                    turn = turns[span.turn_index]
-                    start = turn.transcript.index(span.quote)
-                    evidence.append({"attempt_id": turn.id, "turn_index": turn.index,
-                                     "start": start, "end": start + len(span.quote), "quote": span.quote})
-            finish_assignment(db, assignment, now, "COMPLETE", outcome=outcome,
-                              misconception=output.misconception_id, evidence=evidence,
-                              prerequisite_hints=output.suspected_prerequisite_ids if outcome == "MISCONCEPTION" else [],
-                              rationale=PERSONAL_TEXT.sub("[redacted]", output.rationale),
-                              method=method, version=room.pack_snapshot["version"])
+            finish_with_evidence(db, assignment, now, "COMPLETE", room.pack_snapshot["version"])
             answer = self.finish_receipt(db, room, round_, participant, now)
         attempt.response_json = answer.model_dump(mode="json")
         return answer
@@ -348,7 +341,7 @@ class Conversation:
                 if previous and previous.queue_mode is not None:
                     raise DomainError(409, "TURN_SUBMITTED", "Your submitted response is already being checked.")
                 abandon_pending(db, assignment.id)
-                finish_assignment(db, assignment, now, "SKIPPED", version=room.pack_snapshot["version"])
+                finish_with_evidence(db, assignment, now, "SKIPPED", room.pack_snapshot["version"])
             return self.finish_receipt(db, room, round_, participant, now)
 
     def receipt(self, code, round_id, assignment_id, attempt_id, token):
@@ -369,33 +362,12 @@ class Conversation:
                 return StudentRecap(status="WAITING")
             if finalizing(db, round_id):
                 return StudentRecap(status="FINALIZING")
-            pack = TopicPack.model_validate(room.pack_snapshot)
-            rows = db.execute(select(Assignment, Diagnosis).outerjoin(Diagnosis, Diagnosis.assignment_id == Assignment.id)
-                              .where(Assignment.round_id == round_id, Assignment.participant_id == participant.id))
-            assigned = {assignment.concept_id: (assignment, diagnosis) for assignment, diagnosis in rows}
-            items = []
-            for concept in pack.concepts:
-                if concept.id not in round_.focus_concept_ids:
-                    continue
-                item = assigned.get(concept.id)
-                status, explanation, example = "UNTESTED", None, None
-                if item and item[0].status == "COMPLETE":
-                    diagnosis = item[1]
-                    if diagnosis is None or diagnosis.method == "UNAVAILABLE":
-                        status = "FAILED"
-                    elif diagnosis.outcome == "MISCONCEPTION":
-                        status = "MISCONCEPTION"
-                        misconception = next(m for m in pack.misconceptions if m.id == diagnosis.misconception_id)
-                        intervention = next(i for i in pack.interventions if i.id == misconception.intervention_id)
-                        explanation = intervention.explanation
-                        example = intervention.analogy or intervention.demonstration
-                    elif diagnosis.outcome == "UNDERSTOOD":
-                        status, explanation = "UNDERSTOOD", concept.required_reasoning[0]
-                    else:
-                        status = "INSUFFICIENT"
-                items.append(RecapConcept(concept_id=concept.id, label=concept.label, status=status,
-                                          explanation=explanation, example=example))
-            return StudentRecap(status="READY", concepts=items)
+            from app.services.reports import finalize_round
+
+            member = db.get(RoundMember, (round_id, participant.id))
+            if member.recap_snapshot is None:
+                finalize_round(db, room, round_, self.sessions._teacher_round(db, round_, self.sessions.clock()), "KEYLESS")
+            return StudentRecap.model_validate(member.recap_snapshot)
 
     def due_job(self):
         with Session(engine) as db:
@@ -425,17 +397,17 @@ class Conversation:
             attempt.lease_expires_at = min(now + timedelta(seconds=timeout + 5), cutoff)
             attempt.retry_count += 1
             reservation = self.context(db, room, round_, participant, assignment, attempt, attempt.lease_nonce, now)
-            return reservation, attempt.queue_mode, min(timeout, (cutoff - now).total_seconds())
+            return reservation, attempt.queue_mode, min(timeout, (cutoff - now).total_seconds()), attempt.gemini_allowed
 
     def fail_job(self, db, room, round_, participant, assignment, attempt, now, code):
         attempt.state = "FAILED"
         attempt.error_code = code
         attempt.lease_nonce = None
         attempt.lease_expires_at = None
-        finish_assignment(db, assignment, now, "COMPLETE", diagnose=False)
+        finish_with_evidence(db, assignment, now, "COMPLETE", room.pack_snapshot["version"], failed=True)
         answer = self.finish_receipt(db, room, round_, participant, now, "FAILED")
         attempt.response_json = answer.model_dump(mode="json")
-        logger.info("Response analysis failed: %s", code)
+        logger.info("Response analysis failed attempt=%s code=%s", attempt.id, code)
 
     def finish_job(self, job, reservation, output, method, error):
         code, round_id, participant_id, assignment_id, attempt_id = job
@@ -460,7 +432,7 @@ class Conversation:
                 else:
                     self.fail_job(db, room, round_, participant, assignment, attempt, now, error.code)
 
-    async def process_one(self, reasoner, voice):
+    async def process_one(self, reasoner, voice, gemini=None, gemini_budget=None):
         job = await run_in_threadpool(self.due_job)
         if job is None:
             return False
@@ -468,19 +440,21 @@ class Conversation:
             claimed = await run_in_threadpool(self.claim, job, voice.timeout(None))
             if claimed is None:
                 return True
-            reservation, method, timeout = claimed
+            reservation, method, timeout, allowed = claimed
             output = None
             error = None
             try:
                 if method == "RULE":
+                    if reservation.context.generated:
+                        raise DomainError(422, "GENERATED_CHECK_REQUIRES_AI", "This generated topic requires a reasoning provider.")
                     output = rule_diagnosis(reservation.context)
                     validate_diagnosis(output, reservation.context)
-                elif reasoner is None:
-                    raise DomainError(503, "REASONING_UNAVAILABLE", "Response checking is unavailable.")
                 else:
-                    output, method = await self.evaluate(reasoner, voice, reservation.context, timeout, durable=True)
+                    output, method = await self.evaluate_routed(reasoner, voice, reservation.context, timeout,
+                                                                gemini if allowed else None, gemini_budget)
             except DomainError as failure:
                 error = failure
+                voice.analysis_error = failure.code
             except ValueError:
                 error = DomainError(422, "DIAGNOSIS_INVALID", "The analysis could not be validated.")
             await run_in_threadpool(self.finish_job, job, reservation, output, method, error)
@@ -514,6 +488,57 @@ class Conversation:
         return answer
 
     @staticmethod
+    async def evaluate_routed(reasoner, voice, context, timeout, gemini, gemini_budget):
+        from app.services.evidence import SUBSTANTIVE, educational_outcome
+
+        providers = [("GROQ", reasoner, voice.budget), ("GEMINI", gemini, gemini_budget)]
+        if voice.config.diagnostic_provider == "gemini":
+            providers.reverse()
+        eligible = [(name, adapter, budget) for name, adapter, budget in providers if adapter and budget]
+        if not eligible:
+            raise DomainError(503, "REASONING_UNAVAILABLE", "Response checking is unavailable.")
+        started = asyncio.get_running_loop().time()
+        previous = None
+        last_error = None
+        for index, (name, adapter, budget) in enumerate(eligible):
+            remaining = timeout - (asyncio.get_running_loop().time() - started)
+            if remaining <= 0:
+                break
+            limit = remaining * 0.65 if len(eligible) > 1 and index == 0 else remaining
+            try:
+                if name == "GROQ":
+                    output, method = await Conversation.evaluate(adapter, voice, context, limit, durable=True)
+                else:
+                    async with asyncio.timeout(limit):
+                        with budget.slot():
+                            budget.reserve()
+                            output = await adapter.extract(DiagnosticResult, PROMPT, context.prompt_data(), max_tokens=1400)
+                            validate_diagnosis(output, context)
+                            method = "LLM"
+                output._provider, output._model = (name, getattr(adapter, "model", None)) if method == "LLM" else (method, None)
+                voice.reasoning_last_success_at = datetime.now(UTC)
+                voice.analysis_error = None
+                outcome = educational_outcome(output)
+                if previous and educational_outcome(previous[0]) in SUBSTANTIVE and outcome in SUBSTANTIVE and (
+                    outcome != educational_outcome(previous[0]) or output.misconception_id != previous[0].misconception_id
+                ):
+                    return unresolved(context), "RULE"
+                if outcome in SUBSTANTIVE and not output.tentative:
+                    return output, method
+                if not previous or outcome in SUBSTANTIVE:
+                    previous = output, method
+            except (DomainError, ValueError, TimeoutError) as error:
+                if isinstance(error, DomainError):
+                    budget.apply_provider_backoff(error)
+                    last_error = error
+                else:
+                    last_error = DomainError(422 if isinstance(error, ValueError) else 504, "DIAGNOSIS_INVALID" if isinstance(error, ValueError)
+                                             else "DIAGNOSIS_TIMEOUT", "Response checking could not finish.")
+        if previous:
+            return previous
+        raise last_error or DomainError(504, "DIAGNOSIS_TIMEOUT", "Response checking timed out.")
+
+    @staticmethod
     async def evaluate(reasoner, voice, context, timeout, *, durable=False):
         try:
             async with asyncio.timeout(timeout if durable else min(timeout, max(0.1, context.remaining_seconds))):
@@ -523,8 +548,12 @@ class Conversation:
                         try:
                             output = await reasoner.extract(DiagnosticResult, PROMPT, context.prompt_data(), concise=True)
                             validate_diagnosis(output, context)
+                            output._provider, output._model = "GROQ", getattr(reasoner, "model", None)
                             voice.reasoning_last_success_at = datetime.now(UTC)
                             if needs_initial_probe(context) and output.decision != "FOLLOWUP":
+                                if output.turn_outcome == "PARTIALLY_UNDERSTOOD" and context.followups:
+                                    return output.model_copy(update={"decision": "FOLLOWUP", "tentative": True,
+                                                                     "followup_question_id": context.followups[0].id}), "LLM"
                                 return unresolved(context), "RULE"
                             curated = rule_diagnosis(context)
                             if output.decision == "FOLLOWUP" and curated.decision == "MISCONCEPTION":

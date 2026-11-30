@@ -30,6 +30,9 @@ class ProviderStatus(BaseModel):
     reasoning_last_success_at: datetime | None = None
     topic_generation: Literal["GROQ", "GEMINI", "UNAVAILABLE"] | None = None
     gemini_synthesis: Literal[True] | None = None
+    gemini_diagnostics: Literal[True] | None = None
+    analysis_error: str | None = None
+    release_revision: str | None = None
     voice_access: Literal["PUBLIC", "INVITE_REQUIRED", "GUARD_NOT_CONFIGURED"] | None = None
 
 

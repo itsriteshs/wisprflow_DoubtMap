@@ -276,6 +276,8 @@ class SessionService:
                 participant_id=participant.id, language=participant.language,
                 topic_title=classroom.pack_snapshot["title"],
                 is_round_member=db.get(RoundMember, (current.id, participant.id)) is not None,
+                previous_round_id=(current.parent_round_id if current.parent_round_id
+                                   and db.get(RoundMember, (current.parent_round_id, participant.id)) else None),
                 round_state=self._student_round(current, now),
             )
 

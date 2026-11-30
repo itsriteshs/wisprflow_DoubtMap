@@ -15,6 +15,7 @@ from app.services.investigation import read_investigation
 from app.schemas.diagnostic import Answer, AnswerResult, NextAssignment, ReflectionReceipt, ReflectionSubmission, StudentRecap
 from app.schemas.sessions import SessionCode, SessionInput
 from app.services.conversation import Conversation
+from app.services.reports import finalize_round
 
 
 router = APIRouter(prefix="/api/v1/sessions/{code}/rounds/{round_id}", tags=["student conversation"])
@@ -33,14 +34,15 @@ async def submit_answer(code: SessionCode, round_id: UUID, assignment_id: UUID, 
     voice = request.app.state.voice_service
     reasoner = request.app.state.reasoner
     invite = request.headers.get("X-Voice-Invite", "")
-    if reasoner is not None and invite:
-        voice.authorize_access(request.headers.get("Origin", ""), invite, reasoning=True)
-    else:
+    enabled = voice.reasoning_requested(request.headers.get("Origin", ""), invite, body.basic_checking)
+    gemini_allowed = bool(enabled and body.allow_gemini and voice.config.gemini_diagnostics_enabled
+                          and request.app.state.gemini is not None)
+    if not enabled:
         reasoner = None
     conversation = Conversation(sessions)
     if "respond-async" in request.headers.get("Prefer", "").split(","):
         answer = await run_in_threadpool(conversation.reserve, code, round_id, assignment_id, token, body, 0,
-                                         "LLM" if reasoner else "RULE")
+                                         "LLM" if reasoner or gemini_allowed else "RULE", gemini_allowed)
     else:
         answer = await conversation.answer(code, round_id, assignment_id, token, body, reasoner, voice)
     if answer.state == "PROCESSING":
@@ -61,8 +63,12 @@ def student_recap(code: SessionCode, round_id: UUID, token: Token, sessions: Ser
 
 
 @router.post("/reflection")
-def reflect(code: SessionCode, round_id: UUID, body: ReflectionSubmission, token: Token, sessions: Service) -> ReflectionReceipt:
-    return Conversation(sessions).reflect(code, round_id, token, body)
+def reflect(code: SessionCode, round_id: UUID, body: ReflectionSubmission, request: Request, token: Token, sessions: Service) -> ReflectionReceipt:
+    voice = request.app.state.voice_service
+    enabled = voice.reasoning_requested(request.headers.get("Origin", ""), request.headers.get("X-Voice-Invite", ""))
+    allowed = bool(enabled and body.allow_gemini and voice.config.gemini_diagnostics_enabled and request.app.state.gemini)
+    return Conversation(sessions).reflect(code, round_id, token, body,
+                                           analyze=enabled and bool(request.app.state.reasoner or allowed), gemini_allowed=allowed)
 
 
 @router.post("/reflection/skip")
@@ -78,9 +84,8 @@ def skip_question(code: SessionCode, round_id: UUID, assignment_id: UUID, body: 
 @router.get("/dashboard", response_model_exclude_none=False)
 def dashboard(code: SessionCode, round_id: UUID, request: Request, token: Token, sessions: Service) -> Dashboard:
     with sessions.teacher_round_scope(code, round_id, token, historical=True) as (db, room, round_, now):
-        pack = TopicPack.model_validate(room.pack_snapshot)
         mode = provider_status(request.app.state.voice_service.config).mode
-        return dashboard_view(db, round_, sessions._teacher_round(db, round_, now), pack, mode)
+        return finalize_round(db, room, round_, sessions._teacher_round(db, round_, now), mode)
 
 
 @router.post("/intervention")

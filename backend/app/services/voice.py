@@ -98,6 +98,15 @@ class VoiceService:
         self.verified = False
         self.stt_last_success_at: datetime | None = None
         self.reasoning_last_success_at: datetime | None = None
+        self.analysis_error: str | None = None
+
+    def reasoning_requested(self, origin: str, invite: str, basic: bool = False) -> bool:
+        if basic or not self.config.ai_enabled:
+            return False
+        if not invite and voice_access(self.config) != "PUBLIC":
+            return False
+        self.authorize_guard(origin, invite)
+        return True
 
     def authorize_access(self, origin: str, invite: str, *, reasoning: bool = False) -> None:
         config = self.config

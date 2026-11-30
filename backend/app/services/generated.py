@@ -45,7 +45,7 @@ def build_pack(topic_id: str, lesson: GeneratedLesson) -> TopicPack:
                                   followup_ids=[probe] if kind == "INITIAL" else []))
         misconceptions.append(dict(id=mistake, concept_id=key, description=item.misconception,
                                    positive_evidence=[item.misconception_evidence], counterevidence=[item.rubric],
-                                   followup_question_ids=[probe], intervention_id=review, confirm_in_followup=True))
+                                   followup_question_ids=[probe], intervention_id=review, confirm_in_followup=False))
         interventions.append(dict(id=review, concept_ids=[key], explanation=item.correction,
                                   steps=[item.example], estimated_minutes=2, demonstration=item.example))
     try:

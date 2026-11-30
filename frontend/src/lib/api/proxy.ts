@@ -56,6 +56,7 @@ async function readBody(request: Request): Promise<ArrayBuffer | undefined> {
 function isInferencePath(path: string): boolean {
   return path === "/api/v1/voice/transcribe" || path === "/api/v1/teacher/intent" || path === "/api/v1/teacher/generated-drafts"
     || /^\/api\/v1\/sessions\/[^/]+\/rounds\/[^/]+\/intervention\/synthesis$/.test(path)
+    || /^\/api\/v1\/sessions\/[^/]+\/rounds\/[^/]+\/reflection$/.test(path)
     || /^\/api\/v1\/sessions\/[^/]+\/rounds\/[^/]+\/assignments\/[^/]+\/answer$/.test(path);
 }
 
@@ -77,7 +78,7 @@ export async function proxyApi(request: Request): Promise<Response> {
   }
 
   const inference = isInferencePath(incoming.pathname);
-  if (inference && request.headers.has("x-voice-invite") && !sameAuthority(request, incoming)) {
+  if (inference && (request.headers.has("x-voice-invite") || request.headers.has("origin")) && !sameAuthority(request, incoming)) {
     return proxyError(403, "VOICE_ORIGIN_DENIED", "Voice requests must come from the classroom site.");
   }
 
@@ -105,6 +106,8 @@ export async function proxyApi(request: Request): Promise<Response> {
     });
     const headers = selectHeaders(response.headers, responseHeaders);
     headers.set("cache-control", "no-store");
+    const release = process.env.DOUBTMAP_RELEASE_SHA;
+    if (release && /^[0-9a-f]{40}$/.test(release)) headers.set("x-doubtmap-frontend-release", release);
     return new Response(response.body, { status: response.status, headers });
   } catch (error) {
     return error instanceof Error && error.name === "TimeoutError"

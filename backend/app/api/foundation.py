@@ -35,6 +35,9 @@ def capabilities(request: Request) -> ProviderStatus:
         generation = "GEMINI" if use_gemini else "GROQ"
     return status.model_copy(update={"topic_generation": generation,
                                      "gemini_synthesis": True if config.gemini_synthesis_enabled and request.app.state.gemini else None,
+                                     "gemini_diagnostics": True if config.gemini_diagnostics_enabled and request.app.state.gemini else None,
+                                     "analysis_error": service.analysis_error,
+                                     "release_revision": config.doubtmap_release_sha or None,
                                      "voice_access": voice_access(config) if config.ai_enabled else None,
                                      "stt_last_success_at": service.stt_last_success_at,
                                      "reasoning_last_success_at": service.reasoning_last_success_at})

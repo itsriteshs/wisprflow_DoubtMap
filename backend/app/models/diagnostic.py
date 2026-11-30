@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Text, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Text, UniqueConstraint, false, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -59,6 +59,8 @@ class Attempt(Base):
     lease_nonce: Mapped[UUID | None]
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     response_json: Mapped[dict | None] = mapped_column(JSONB)
+    analysis: Mapped[dict | None] = mapped_column(JSONB)
+    gemini_allowed: Mapped[bool] = mapped_column(server_default=false())
     queue_mode: Mapped[str | None]
     error_code: Mapped[str | None]
     retry_count: Mapped[int] = mapped_column(server_default=text("0"))
@@ -68,7 +70,7 @@ class Attempt(Base):
 class Diagnosis(Base):
     __tablename__ = "diagnoses"
     __table_args__ = (
-        CheckConstraint("outcome IN ('UNDERSTOOD','MISCONCEPTION','INSUFFICIENT')", name="ck_diagnosis_outcome"),
+        CheckConstraint("outcome IN ('UNDERSTOOD','PARTIALLY_UNDERSTOOD','MISCONCEPTION','INSUFFICIENT')", name="ck_diagnosis_outcome"),
         CheckConstraint("(outcome = 'MISCONCEPTION') = (misconception_id IS NOT NULL)", name="ck_diagnosis_misconception"),
         CheckConstraint("method IN ('LLM','RULE','UNAVAILABLE')", name="ck_diagnosis_method"),
         CheckConstraint("strength IN ('SUPPORTED','STRONG','INSUFFICIENT')", name="ck_diagnosis_strength"),
@@ -102,10 +104,16 @@ class Reflection(Base):
     __table_args__ = (
         ForeignKeyConstraint(["round_id", "participant_id"],
                              ["round_members.round_id", "round_members.participant_id"], ondelete="CASCADE"),
+        Index("ix_reflection_queue", "lease_expires_at", postgresql_where=text("analysis_state = 'PROCESSING'")),
     )
     round_id: Mapped[UUID] = mapped_column(primary_key=True)
     participant_id: Mapped[UUID] = mapped_column(primary_key=True)
     submission_id: Mapped[UUID | None]
     transcript: Mapped[str | None] = mapped_column(Text)
     evidence: Mapped[list[dict]] = mapped_column(JSONB)
+    analysis_state: Mapped[str] = mapped_column(server_default="READY")
+    lease_nonce: Mapped[UUID | None]
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gemini_allowed: Mapped[bool] = mapped_column(server_default=false())
+    error_code: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

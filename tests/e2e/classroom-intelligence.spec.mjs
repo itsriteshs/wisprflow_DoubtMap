@@ -64,7 +64,9 @@ test("classroom evidence changes later assignments and the teacher's live plan",
     await expect(details.getByRole("heading", { name: "Slow start", exact: true })).toBeVisible();
     await expect(details.getByText("2 of 2 classified responses demonstrated a misconception.")).toBeVisible();
     await expect(details.getByText(/2 \/ 2 classified · Limited evidence/)).toBeVisible();
+    await dashboard.getByText("Investigation decisions", { exact: true }).click();
     await expect(dashboard.getByText(/PREREQUISITE/)).toBeVisible();
+    await expect(dashboard.getByRole("region", { name: "Understanding by concept" })).toBeVisible();
 
     const newcomer = await join();
     const verified = (await (await newcomer.assigned).json()).assignment;

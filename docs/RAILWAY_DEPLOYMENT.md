@@ -27,3 +27,7 @@ Groq uses the existing bounded backend settings. For optional Gemini generation,
 For rollback, select the previous healthy frontend and backend deployments in Railway and redeploy those known artifacts. Keep the additive schema and existing PostgreSQL volume. If moving back to the old backend, first finish Phase 11 queued responses when possible. Use the backup only under the separately approved recovery procedure. The deployment, backing up production, and the post-deploy smoke belong to the authorized rollout.
 
 Enable `GEMINI_SYNTHESIS_ENABLED=true` separately for the optional teacher summary. Default local and production behavior leaves it off without configuration. The summary routes curated aggregate evidence to Gemini only after an authorized teacher requests it. It has a separate budget and the standard teaching plan remains available when Gemini is unavailable. Phase 11 local verification used `gemini-3.5-flash-lite`.
+
+## Phase 11B
+
+The backend migrates through `0009_educational_analysis`. Release deploys set the same non-secret `DOUBTMAP_RELEASE_SHA` on both services. Compare `release_revision` in capabilities and the `X-DoubtMap-Frontend-Release` response header. Runtime uses the existing public AI policy and exact trusted HTTPS origin. `CLASSROOM_SYNTHESIS_PROVIDER=groq` enables the optional aggregate teaching priority with existing limits. The deployed workflow requires no voice access code. Keep Gemini unset unless explicitly configuring its optional integration.

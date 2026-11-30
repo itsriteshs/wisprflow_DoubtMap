@@ -41,7 +41,7 @@ export function TeachingSummary({ code, roundId, token, minutes }: {
       onClick={() => void prepare()}>{working ? "Preparing summary…" : "Use Gemini with aggregate evidence"}</button>
     <p className="text-sm">Shares supported classroom counts and approved teaching actions only.</p>
     <SessionError error={error} retry={() => void prepare()} />
-    {summary?.status === "LIMITED" && <p role="status">Gemini needs a supported finding from a curated topic. The classroom teaching plan is available.</p>}
+    {summary?.status === "LIMITED" && <p role="status">Gemini needs a finding supported by several participants. The classroom teaching plan is available.</p>}
     {summary?.status === "READY" && <div className="space-y-2">
       <h3 className="font-semibold">Gemini teaching summary</h3>
       <p>{summary.opening}</p>

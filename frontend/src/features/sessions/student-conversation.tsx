@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SpeechOutput } from "@/features/voice/speech-output";
 import { VoiceInput } from "@/features/voice/voice-input";
-import { ApiError } from "@/lib/api/client";
+import { api as foundation, ApiError, type Capabilities } from "@/lib/api/client";
 import { classroomConversation, type Assignment, type ConfirmedAnswer } from "@/lib/api/conversation";
 import type { Transcript } from "@/lib/api/voice";
 import type { Language } from "@/lib/api/sessions";
@@ -20,6 +20,8 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
   const [pending, setPending] = useState<ConfirmedAnswer | null>(null);
   const [invite, setInvite] = useState("");
   const [basic, setBasic] = useState(false);
+  const [capabilities, setCapabilities] = useState<Capabilities>();
+  const [allowGemini, setAllowGemini] = useState(false);
   const [receipt, setReceipt] = useState("");
   const [reflection, setReflection] = useState(false);
   const [reflectionPending, setReflectionPending] = useState<{ submission_id: string; transcript: string } | null>(null);
@@ -27,6 +29,14 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
   const [reload, setReload] = useState(0);
   const lifetime = useRef<AbortController | null>(null);
   const submitting = useRef(false);
+
+  useEffect(() => {
+    const request = new AbortController();
+    void foundation.capabilities(request.signal).then((value) => {
+      if (!request.signal.aborted) setCapabilities(value);
+    }).catch(() => {});
+    return () => request.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,14 +57,14 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
     return () => { controller.abort(); clearTimeout(timer); };
   }, [api, reload]);
 
-  async function send(answer: ConfirmedAnswer, codeValue: string) {
+  async function send(answer: ConfirmedAnswer, codeValue: string, forceBasic = false) {
     const request = lifetime.current;
     if (!assignment || !request || submitting.current) return;
     submitting.current = true;
     setBusy(true);
     setError(null);
     setPending(answer);
-    setBasic(!codeValue);
+    setBasic(forceBasic || capabilities?.mode === "KEYLESS" || (!codeValue && capabilities?.voice_access === "INVITE_REQUIRED"));
     try {
       const check = () => api.receipt(assignment.assignment_id, answer.attempt_id, request.signal);
       let result;
@@ -62,7 +72,8 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
         result = await check();
       } else {
         try {
-          result = await api.answer(assignment.assignment_id, answer, codeValue, request.signal);
+          result = await api.answer(assignment.assignment_id, { ...answer, allow_gemini: allowGemini, basic_checking: forceBasic },
+            codeValue, request.signal);
         } catch (reason) {
           if (reason instanceof ApiError && reason.status < 500) throw reason;
           // A reply can be lost after the transaction committed. Try the receipt
@@ -124,7 +135,7 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
     }
   }
 
-  async function saveReflection(value: { submission_id: string; transcript: string } | null) {
+  async function saveReflection(value: { submission_id: string; transcript: string } | null, access = invite) {
     const request = lifetime.current;
     if (!request || submitting.current || closed) return;
     submitting.current = true;
@@ -132,7 +143,7 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
     setError(null);
     setReflectionPending(value);
     try {
-      const result = await api.reflection(value, request.signal);
+      const result = await api.reflection(value ? { ...value, allow_gemini: allowGemini } : null, request.signal, access);
       if (request.signal.aborted) return;
       setReflection(false);
       setReflectionPending(null);
@@ -145,13 +156,23 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
     }
   }
 
+  const geminiConsent = capabilities?.gemini_diagnostics && !closed && <label className="flex items-start gap-2 text-sm">
+    <input type="checkbox" checked={allowGemini} disabled={busy || accepted}
+      onChange={(event) => setAllowGemini(event.target.checked)} />
+    Allow Gemini to check my confirmed text if needed. Do not include names or private details.
+  </label>;
+
   if (reflection && !closed) return (
     <section className="space-y-3 rounded-lg border border-slate-200 p-4" aria-label="Optional reflection">
       <h2 className="font-semibold">Optional reflection</h2>
       <p>In your own words, what did you understand from today’s lesson, and what is still unclear?</p>
+      {geminiConsent}
       <VoiceInput scope={{ purpose: "STUDENT_REFLECTION", code, round_id: roundId, token, language }}
         initialInvite={invite} deadline={deadline} disabled={busy || !!reflectionPending}
-        onConfirmed={(value) => void saveReflection({ submission_id: crypto.randomUUID(), transcript: value.transcript })} />
+        onConfirmed={(value, access) => {
+          setInvite(access);
+          void saveReflection({ submission_id: crypto.randomUUID(), transcript: value.transcript }, access);
+        }} />
       <button type="button" className={secondary} disabled={busy || !!reflectionPending}
         onClick={() => void saveReflection(null)}>Skip reflection</button>
       <SessionError error={error} retry={busy ? undefined : () => void saveReflection(reflectionPending)} />
@@ -171,11 +192,11 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
       {checking && <p role="status">Response received. Checking it…</p>}
       {basic && <p className="text-sm">Basic checking uses limited, curated reasoning rules.</p>}
       <SessionError error={error} retry={busy ? undefined : () => {
-        if (pending) void send(pending, basic ? "" : invite);
+        if (pending) void send(pending, basic ? "" : invite, basic);
         else setReload((value) => value + 1);
       }} />
       {!!error && pending && !basic && !accepted && (
-        <button type="button" className={secondary} onClick={() => { void send(pending, ""); }}>
+        <button type="button" className={secondary} onClick={() => { void send(pending, "", true); }}>
           Retry with basic checking
         </button>
       )}
@@ -186,6 +207,7 @@ export function StudentConversation({ code, roundId, token, deadline, closed, la
           )}
           <SpeechOutput text={assignment.question_text} language={assignment.question_language ?? assignment.language} />
           <p className="text-sm">Review your answer before you submit it.</p>
+          {geminiConsent}
           <VoiceInput key={`${assignment.assignment_id}:${assignment.turn_index}`} initialInvite={invite}
             scope={{ purpose: "STUDENT_ANSWER", code, round_id: roundId, assignment_id: assignment.assignment_id,
               token, language: assignment.language }}

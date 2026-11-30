@@ -52,13 +52,12 @@ async def teacher_intent(
 
     invite = request.headers.get("X-Voice-Invite", "")
     reasoner = request.app.state.reasoner
-    if reasoner is None or not invite:
+    voice = request.app.state.voice_service
+    if reasoner is None or not voice.reasoning_requested(request.headers.get("Origin", ""), invite):
         result = basic_intent(body, packs)
         method = "BASIC"
     else:
         method = "LLM"
-        voice = request.app.state.voice_service
-        voice.authorize_access(request.headers.get("Origin", ""), invite, reasoning=True)
         safe_context = body.model_copy(update={"draft": draft})
         with voice.budget.slot():
             voice.budget.reserve()

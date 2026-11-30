@@ -52,6 +52,7 @@ export function StudentEntry({ code }: { code: string }) {
   const [language, setLanguage] = useState<Language>("en");
   const [consent, setConsent] = useState(false);
   const [dismissedRound, setDismissedRound] = useState<string | null>(null);
+  const [priorSelection, setPriorSelection] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [joinError, setJoinError] = useState<unknown>(null);
   const request = useCallback((signal: AbortSignal) => sessionsApi.student(code, token!, signal), [code, token]);
@@ -91,6 +92,9 @@ export function StudentEntry({ code }: { code: string }) {
   const unknownCredential = error instanceof ApiError && error.status === 401;
   const terminal = error instanceof ApiError && [403, 404, 410, 422].includes(error.status);
   const state = sample?.data.round_state;
+  const priorRound = sample?.data.previous_round_id ?? null;
+  const viewingPrior = Boolean(priorRound && state?.status !== "ACTIVE" && priorSelection === state?.round_id);
+  const recapRound = viewingPrior ? priorRound : state?.status === "COMPLETE" && sample?.data.is_round_member ? state.round_id : null;
   const joined = sample && state && token && !unknownCredential && !terminal;
   const checking = token && !sample && !error;
 
@@ -135,9 +139,12 @@ export function StudentEntry({ code }: { code: string }) {
             {sample.timing && <Countdown timing={sample.timing} />}
           </>}
           {state.status === "COMPLETE" && <p role="status">The assessment has ended.</p>}
-          {state.status === "COMPLETE" && sample.data.is_round_member && (
-            <StudentRecap key={state.round_id} code={code} roundId={state.round_id} token={token} language={sample.data.language} />
-          )}
+          {priorRound && state.status !== "ACTIVE" && <button type="button" className={secondary} aria-expanded={viewingPrior}
+            onClick={() => setPriorSelection(viewingPrior ? null : state.round_id)}>
+            {viewingPrior ? "Close earlier recap" : "View earlier learning recap"}
+          </button>}
+          {recapRound && <StudentRecap key={recapRound} code={code} roundId={recapRound}
+            token={token} language={sample.data.language} />}
           {sample.data.is_round_member && state.status !== "LOBBY" && sample.timing && (
             <StudentConversation key={state.round_id}
               code={code} roundId={state.round_id} token={token}

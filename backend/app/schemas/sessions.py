@@ -146,3 +146,4 @@ class StudentSession(JoinedSession):
     is_round_member: bool
     language: Language
     topic_title: str
+    previous_round_id: UUID | None = None

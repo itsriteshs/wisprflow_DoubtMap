@@ -65,6 +65,8 @@ class Round(Base):
     kind: Mapped[str] = mapped_column(String(12))
     parent_round_id: Mapped[UUID | None]
     operation_id: Mapped[UUID | None]
+    report_snapshot: Mapped[dict | None] = mapped_column(JSONB)
+    synthesis_snapshot: Mapped[dict | None] = mapped_column(JSONB)
     focus_concept_ids: Mapped[list[str]] = mapped_column(JSONB)
     duration_seconds: Mapped[int]
     expected_size: Mapped[int | None]
@@ -109,6 +111,7 @@ class RoundMember(Base):
     session_id: Mapped[UUID]
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recap_snapshot: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class RetiredSessionCode(Base):

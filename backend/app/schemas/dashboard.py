@@ -26,6 +26,8 @@ class ConceptStats(BaseModel):
     assigned_unique: int
     assessed_unique: int
     understood: int
+    partial: int = 0
+    eligible: int = 0
     misconception: int
     insufficient: int
     untested: int
@@ -82,6 +84,11 @@ class Dashboard(BaseModel):
     clusters: list[Cluster]
     recommendations: list[Recommendation]
     allocation_summary: list[AllocationSummary]
+    narrative: list[str] = Field(default_factory=list)
+    evidence_matrix: list[dict[str, str]] = Field(default_factory=list)
+    report_status: Literal["LIVE", "FINALIZING", "READY", "READY_WITH_LIMITATIONS"] = "LIVE"
+    review_plan: list[Recommendation] = Field(default_factory=list)
+    synthesis_note: str | None = None
 
 
 class InterventionRequest(SessionInput):

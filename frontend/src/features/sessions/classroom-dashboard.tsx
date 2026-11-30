@@ -1,18 +1,31 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Background, Controls, MarkerType, Position, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
+import { Background, Controls, MarkerType, Position, ReactFlow, type Node, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { Dashboard } from "@/lib/api/dashboard";
+import type { ConceptStats, Dashboard } from "@/lib/api/dashboard";
 import type { ApprovedGraph } from "@/lib/api/sessions";
 import { conceptLayout, observedRate } from "./concept-layout";
 import { card, secondary } from "./ui";
 
-function evidenceColor(status?: string) {
-  if (status === "Mostly demonstrated understanding") return "var(--success-bg)";
-  if (status === "High observed misconception rate") return "var(--error-bg)";
-  if (status === "Mixed understanding" || status === "Limited classified evidence") return "var(--warning-bg)";
+function evidenceColor(counts?: ConceptStats) {
+  if (counts?.assessed_unique) {
+    if (counts.understood === counts.assessed_unique) return "var(--success-bg)";
+    if (counts.misconception === counts.assessed_unique) return "var(--error-bg)";
+    return "var(--warning-bg)";
+  }
   return "var(--unknown-bg)";
+}
+
+function conceptBar(concept: ConceptStats) {
+  return [
+    { label: "understood", count: concept.understood, color: "var(--success-bg)" },
+    { label: "partial", count: concept.partial ?? 0, color: "var(--warning-bg)" },
+    { label: "misconceptions", count: concept.misconception, color: "var(--error-bg)" },
+    { label: "insufficient", count: concept.insufficient, color: "var(--unknown-bg)" },
+    { label: "without a finding", count: Math.max(0, (concept.eligible ?? concept.assigned_unique) - concept.assessed_unique - concept.insufficient),
+      color: "var(--border)" },
+  ];
 }
 
 export function ClassroomDashboard({ graph, data, focus, onFocus }: {
@@ -20,6 +33,15 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
 }) {
   const graphArea = useRef<HTMLDivElement>(null);
   const [flow, setFlow] = useState<ReactFlowInstance | null>(null);
+  const [vertical, setVertical] = useState(false);
+  const structure = graph.concepts.map((concept) => concept.id + concept.label).join("|")
+    + graph.edges.map((edge) => edge.from + ">" + edge.to).join("|");
+  useEffect(() => {
+    if (!graphArea.current) return;
+    const observer = new ResizeObserver(([entry]) => setVertical(entry.contentRect.width < 540));
+    observer.observe(graphArea.current);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     if (!flow || !graphArea.current) return;
     let frame = 0;
@@ -29,8 +51,8 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
     });
     observer.observe(graphArea.current);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
-  }, [flow]);
-  const layout = useMemo(() => conceptLayout(graph), [graph]);
+  }, [flow, structure, vertical]);
+  const layout = useMemo(() => conceptLayout(graph, vertical), [graph, vertical]);
   const edges = useMemo(() => graph.edges.map(({ from, to }) => ({
     id: `${from}-${to}`, source: from, target: to, markerEnd: { type: MarkerType.ArrowClosed },
   })), [graph]);
@@ -39,15 +61,17 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
   const detail = stats.get(focus) ?? (suggested ? stats.get(suggested) : undefined) ?? data.concepts[0];
   const clusters = data.clusters.filter((item) => item.concept_id === detail?.concept_id);
   const labels = new Map(graph.concepts.map(({ id, label }) => [id, label]));
-  const nodes = layout.map(({ id, label, position }) => {
+  const nodes: Node[] = layout.map(({ id, label, position }) => {
     const counts = stats.get(id);
     return {
-      id, position, selected: detail?.concept_id === id, sourcePosition: Position.Right, targetPosition: Position.Left,
-      style: { width: 176, minHeight: 84, padding: 8, borderRadius: 15, background: evidenceColor(counts?.status),
+      id, position, selected: detail?.concept_id === id,
+      sourcePosition: vertical ? Position.Bottom : Position.Right, targetPosition: vertical ? Position.Top : Position.Left,
+      style: { width: 195, minHeight: 100, overflowWrap: "anywhere", padding: 8, borderRadius: 15, background: evidenceColor(counts),
         border: `2px solid ${detail?.concept_id === id ? "var(--blue)" : "var(--border-strong)"}`, color: "var(--foreground)" },
       ariaLabel: `${label}, ${counts?.status ?? "Not tested"}`,
       data: { label: <div><strong>{label}</strong><br />{counts?.status ?? "Not tested"}<br />
-        {counts?.assessed_unique ?? 0} classified · {counts?.misconception ?? 0} misconceptions
+        {counts?.assessed_unique ?? 0} assessed · {counts?.understood ?? 0} understood · {counts?.misconception ?? 0} misconceptions
+        {!!counts?.assessed_unique && counts.assessed_unique < 3 && <><br />Small sample</>}
         {!!counts?.prerequisite_support && <><br />Possible prerequisite gap</>}</div> },
     };
   });
@@ -64,10 +88,30 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
         <p>Concepts with classified evidence <strong>{state.concepts_with_evidence} / {state.focus_concept_ids.length}</strong></p>
         <p>Misconception clusters <strong>{state.cluster_count}</strong></p>
       </div>
-      {state.finalizing && <p role="status">Finalizing accepted responses. {state.processing_count} still being checked.</p>}
+      {state.finalizing && <p role="status">Finalizing classroom intelligence. {state.processing_count} responses still being checked.</p>}
       {!!state.failed_count && <p role="status">{state.failed_count} responses could not be checked.</p>}
-      {!!state.reflection_count && <p>{state.reflection_count} reflections submitted · {state.reflections_with_evidence} matched curated reasoning criteria.
-        Reflection evidence is reported separately from the question results.</p>}
+      {!!state.reflection_count && <p>{state.reflection_count} reflections submitted · {state.reflections_with_evidence} with evidence.</p>}
+      {!!data.narrative?.length && <section aria-label="Classroom summary" className="space-y-2 rounded-xl bg-slate-50 p-4">
+        <h3 className="font-semibold">Classroom summary</h3>
+        {data.synthesis_note && <p className="font-medium">{data.synthesis_note}</p>}
+        <ul className="space-y-1">{data.narrative.map((line) => <li key={line}>{line}</li>)}</ul>
+      </section>}
+      <section className="space-y-3" aria-label="Understanding by concept">
+        <h3 className="font-semibold">Understanding by concept</h3>
+        {data.concepts.map((concept) => {
+          const segments = conceptBar(concept);
+          const label = segments.map((item) => `${item.count} ${item.label}`).join(", ");
+          return <div key={concept.concept_id} className="space-y-1">
+            <p className="font-semibold">{concept.label}</p>
+            <div role="img" aria-label={`${concept.label}: ${label}`} className="flex h-3 overflow-hidden rounded-full bg-slate-100">
+              {segments.filter((item) => item.count > 0).map((item) => <span key={item.label}
+                style={{ flex: item.count, background: item.color }} />)}
+            </div>
+            <p className="text-sm">{concept.assessed_unique} assessed of {concept.eligible ?? state.joined_count} eligible · {label}
+              {!!concept.failed && ` · ${concept.failed} checking failures`}</p>
+          </div>;
+        })}
+      </section>
       <details className="text-sm">
         <summary>Processing details</summary>
         <p>{state.submitted_attempt_count} confirmed turns · {state.processing_count} being checked · {state.failed_count} failed</p>
@@ -106,7 +150,7 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
           <p>{detail.explanation}</p>
           <p>{detail.status} · {observedRate(detail.misconception_rate)}</p>
           {detail.assessed_unique > 0 && <p>{detail.misconception} of {detail.assessed_unique} classified responses demonstrated a misconception.</p>}
-          <p>{detail.understood} demonstrated understanding · {detail.insufficient} insufficient · {detail.pending} pending · {detail.untested} not assigned</p>
+          <p>{detail.understood} demonstrated understanding · {detail.partial ?? 0} partial · {detail.insufficient} insufficient · {detail.pending} pending · {detail.untested} not assigned</p>
           <p>{detail.processing} being checked · {detail.failed} checking failed · {detail.skipped} skipped · {detail.expired} timed out</p>
           {!!detail.prerequisite_support && <p>Possible prerequisite gap suggested by {detail.prerequisite_support} independent downstream diagnoses. Confirm with responses to this concept.</p>}
           <p>Prerequisites {graph.edges.filter(({ to }) => to === detail.concept_id).map(({ from }) => labels.get(from)).join(", ") || "None"}</p>
@@ -123,15 +167,34 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
         </section>
       )}
       </div>
-      <section aria-label="Investigation decisions">
-        <h3 className="font-semibold">Investigation decisions</h3>
+      {!!data.review_plan?.length && <section className="space-y-2" aria-label="Recommended reteaching">
+        <h3 className="font-semibold">Suggested five-minute review</h3>
+        <ol className="list-decimal space-y-2 pl-6">{data.review_plan.map((item) => <li key={item.intervention_id}>
+          <p>{item.estimated_minutes} min · {item.explanation}</p>
+          {item.steps.map((step) => <p key={step}>{step}</p>)}
+        </li>)}</ol>
+      </section>}
+      <details className="space-y-2">
+        <summary className="font-semibold">Participant evidence matrix</summary>
+        {data.evidence_matrix?.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+          <thead><tr><th scope="col">Participant</th>{data.concepts.map((concept) => <th key={concept.concept_id} scope="col" className="p-2">{concept.label}</th>)}</tr></thead>
+          <tbody>{data.evidence_matrix.map((row) => <tr key={row.label} className="border-t">
+            <th scope="row" className="p-2">{row.label}</th>
+            {data.concepts.map(({ concept_id }) => <td key={concept_id} className="p-2">
+              {(row[`concept:${concept_id}`] ?? "Not assessed").toLowerCase().replaceAll("_", " ")}
+            </td>)}
+          </tr>)}</tbody>
+        </table></div> : <p>Individual rows are hidden in small groups.</p>}
+      </details>
+      <details className="space-y-2">
+        <summary className="font-semibold">Investigation decisions</summary>
         {data.allocation_summary.length ? <ul className="space-y-2">{data.allocation_summary.map((item) => (
           <li key={`${item.concept_id}:${item.reason_code}`}>
             <strong>{labels.get(item.concept_id)}</strong> · {item.reason_code} · {item.count} assignments
             <p>{item.reason} {item.pending} pending and {item.classified} classified for this concept.</p>
           </li>
         ))}</ul> : <p>Decisions appear when students receive questions.</p>}
-      </section>
+      </details>
     </section>
   );
 }

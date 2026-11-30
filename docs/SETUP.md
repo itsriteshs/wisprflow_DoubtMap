@@ -10,7 +10,7 @@ Use two isolated desktop browser contexts first (normal + private windows; separ
 
 ## Phase 02 — real speech provider (one account)
 1. Go to https://console.groq.com/ and sign up/login. Open https://console.groq.com/keys and create an API key in your project. Check https://console.groq.com/docs/rate-limits and account-specific limits; free access/availability not guaranteed. Do not purchase credits or enable billing unless you explicitly choose to.
-2. In local repo, copy `.env.example` to `.env` **only for full mode**. Edit with local text editor. Set `GROQ_API_KEY` to your actual key, `GROQ_STT_MODEL=whisper-large-v3-turbo`, `GROQ_LLM_MODEL=openai/gpt-oss-20b`. Set `AI_ENABLED=true` and `PUBLIC_AI_ENABLED=false` for local testing. Never paste key into Codex chat, shell history, screenshots or GitHub. `.env` gitignored. If accidentally exposed revoke immediately. Ensure `.env.example` contains only empty placeholders/defaults.
+2. In local repo, copy `.env.example` to `.env` **only for full mode**. Edit with local text editor. Set `GROQ_API_KEY` to your actual key, `GROQ_STT_MODEL=whisper-large-v3-turbo`, `GROQ_LLM_MODEL=openai/gpt-oss-20b`. For no-code local voice, set `AI_ENABLED=true`, `PUBLIC_AI_ENABLED=true`, and `AI_TRUSTED_ORIGIN=http://localhost:3000` while keeping Compose bound to loopback. Never paste key into Codex chat, shell history, screenshots or GitHub. `.env` gitignored. If accidentally exposed revoke immediately. Ensure `.env.example` contains only empty placeholders/defaults.
 3. Run `docker compose up -d --build` (or recreate backend on env change; `docker compose up -d --force-recreate backend`). Open UI at `http://localhost:3000`; verify capability configured, then real recording. Key validation must not be prerequisite for startup. `GET /capabilities` does not expose key. Codex should implement a safe CLI/script `scripts/check-provider` or backend command that reads env internally, lists model availability and does a tiny structured-output test, reports status only, never key. Real audio smoke test via browser. If 401, check key/account; 429, wait according to provider or reduce concurrency; 400 model not supported, select available model from console and rerun tests. Do not automatically spend.
 4. Browser permissions: grant microphone only on own local/test HTTPS origin; macOS System Settings > Privacy & Security > Microphone if denied. In Safari/iPhone allow website mic; user taps play for TTS. If no device Hindi/Tamil voice, use visible localized text and report limitation; do not claim native speech support on that device. No separate TTS account required initially.
 
@@ -22,6 +22,7 @@ GROQ_STT_TAMIL_MODEL=
 GROQ_LLM_MODEL=openai/gpt-oss-20b
 AI_ENABLED=false
 PUBLIC_AI_ENABLED=false
+AI_TRUSTED_ORIGIN=
 AI_INVITE_CODE=
 AI_MAX_CONCURRENT=2
 AI_MAX_REQUESTS_PER_MINUTE=15
@@ -34,7 +35,7 @@ BACKEND_INTERNAL_URL=http://backend:8000
 DATA_RETENTION_HOURS=24
 APP_PORT=3000
 ```
-Compose uses optional environment overrides. The backend derives its PostgreSQL URL and the database stays internal. `GROQ_STT_TAMIL_MODEL=whisper-large-v3` opts Tamil and Tanglish into the larger model while other languages keep the default. Leave it empty to use the same STT model for every language. Voice currently requires a trusted loopback origin and the backend-only invite. The same-origin proxy checks the request authority, then the backend verifies the invite and applies rolling limits before provider calls. Public instances can use keyless mode. Keep `PUBLIC_AI_ENABLED=false`. Any future full-AI public setup needs a separate approved deployment and scoped expiring authorization.
+Compose uses optional environment overrides. The backend derives its PostgreSQL URL and the database stays internal. `GROQ_STT_TAMIL_MODEL=whisper-large-v3` opts Tamil and Tanglish into the larger model while other languages keep the default. Leave it empty to use the same STT model for every language. With full voice enabled, the proxy and backend validate the classroom origin and apply rolling limits. Public access requires an exact configured origin, with HTTPS required for non-loopback hosts. Restricted mode uses a backend-only invite. The default startup remains keyless.
 
 ## Phase 10 — release accounts
 - GitHub public repo: push reviewed main, test anonymous clone in a fresh directory. Include README, Compose, env example and docs. No secret anywhere in history; revoke if exposed. GitHub login and repo URL only required for submission.

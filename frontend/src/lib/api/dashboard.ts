@@ -9,6 +9,8 @@ export type ConceptStats = {
   assigned_unique: number;
   assessed_unique: number;
   understood: number;
+  partial?: number;
+  eligible?: number;
   misconception: number;
   insufficient: number;
   pending: number;
@@ -74,6 +76,11 @@ export type Dashboard = {
   clusters: Cluster[];
   recommendations: Recommendation[];
   allocation_summary: Allocation[];
+  narrative?: string[];
+  report_status?: "LIVE" | "FINALIZING" | "READY" | "READY_WITH_LIMITATIONS";
+  evidence_matrix?: Record<string, string>[];
+  review_plan?: Recommendation[];
+  synthesis_note?: string | null;
 };
 
 export type InterventionPlan = {
@@ -106,6 +113,7 @@ const nullableText = (value: unknown) => value === null || typeof value === "str
 
 function isConcept(value: unknown): value is ConceptStats {
   return isRecord(value) && words(value, ["concept_id", "label", "explanation", "status"])
+    && ["partial", "eligible"].every((key) => value[key] === undefined || natural(value[key]))
     && counts(value, ["assigned_unique", "assessed_unique", "understood", "misconception", "insufficient", "pending",
       "processing", "failed", "skipped", "expired", "untested", "prerequisite_support"])
     && (value.misconception_rate === null || (typeof value.misconception_rate === "number"
@@ -139,6 +147,12 @@ function isDashboard(value: unknown): value is Dashboard {
     && typeof value.state.finalizing === "boolean"
     && ["FULL", "KEYLESS", "DEGRADED"].some((mode) => isRecord(value.state) && value.state.provider_mode === mode)
     && isRound(value.state)
+    && (value.narrative === undefined || strings(value.narrative))
+    && (value.report_status === undefined || ["LIVE", "FINALIZING", "READY", "READY_WITH_LIMITATIONS"].some((status) => value.report_status === status))
+    && (value.evidence_matrix === undefined || (Array.isArray(value.evidence_matrix) && value.evidence_matrix.every(
+      (item: unknown) => isRecord(item) && Object.values(item).every((cell) => typeof cell === "string"))))
+    && (value.review_plan === undefined || (Array.isArray(value.review_plan) && value.review_plan.every(isRecommendation)))
+    && (value.synthesis_note === undefined || nullableText(value.synthesis_note))
     && Array.isArray(value.concepts) && value.concepts.every(isConcept)
     && Array.isArray(value.clusters) && value.clusters.every(isCluster)
     && Array.isArray(value.recommendations) && value.recommendations.every(isRecommendation)

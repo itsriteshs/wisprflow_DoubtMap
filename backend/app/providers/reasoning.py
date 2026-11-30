@@ -22,6 +22,11 @@ class GroqReasoner:
         shape = schema.model_json_schema()
         response_format: dict = {"type": "json_object"}
         if self.model in STRICT_MODELS:
+            for item in [shape, *shape.get("$defs", {}).values()]:
+                if item.get("type") == "object":
+                    item["required"] = list(item.get("properties", {}))
+                    for prop in item.get("properties", {}).values():
+                        prop.pop("default", None)
             response_format = {"type": "json_schema", "json_schema": {
                 "name": schema.__name__, "strict": True, "schema": shape,
             }}

@@ -22,6 +22,8 @@ export type ConfirmedAnswer = {
   transcript: string;
   input_mode: "VOICE" | "TEXT";
   transcript_status: "CONFIRMED" | "EDITED";
+  basic_checking?: boolean;
+  allow_gemini?: boolean;
 };
 
 type Next = { assignment: Assignment | null; state: Assignment["status"] | "COMPLETE" | "LOBBY" | "REFLECTION"; reason?: string | null };
@@ -29,19 +31,28 @@ type Receipt = { assignment?: Assignment; state: "FOLLOWUP" | "COMPLETE" | "PROC
   message: string; participant_complete?: boolean };
 export const recapLabels = {
   UNDERSTOOD: "Demonstrated understanding", MISCONCEPTION: "Worth revisiting",
+  PARTIALLY_UNDERSTOOD: "Partial understanding",
   INSUFFICIENT: "More evidence needed", UNTESTED: "Not tested", FAILED: "Response could not be checked",
+  SKIPPED: "Skipped", EXPIRED: "Time ended",
 } as const;
-type Recap = { status: "WAITING" | "FINALIZING" | "READY"; concepts: {
+export type Recap = { status: "WAITING" | "FINALIZING" | "READY"; concepts: {
   concept_id: string; label: string; status: keyof typeof recapLabels; explanation: string | null; example: string | null;
-}[] };
+  demonstrated?: string | null; missing?: string | null; excerpt?: string | null; tentative?: boolean; next_step?: string | null;
+}[]; answered_questions?: number; reflection_answered?: boolean; unresolved_checks?: number };
 
 function isRecap(value: unknown): value is Recap {
   return isRecord(value) && ["WAITING", "FINALIZING", "READY"].some((status) => value.status === status)
+    && ["answered_questions", "unresolved_checks"].every((key) => value[key] === undefined || (
+      typeof value[key] === "number" && Number.isInteger(value[key]) && Number(value[key]) >= 0
+    ))
+    && (value.reflection_answered === undefined || typeof value.reflection_answered === "boolean")
     && Array.isArray(value.concepts) && value.concepts.every((item: unknown) => isRecord(item)
       && typeof item.concept_id === "string" && typeof item.label === "string"
       && typeof item.status === "string" && Object.hasOwn(recapLabels, item.status)
       && (item.explanation === null || typeof item.explanation === "string")
-      && (item.example === null || typeof item.example === "string"));
+      && (item.example === null || typeof item.example === "string")
+      && ["demonstrated", "missing", "excerpt", "next_step"].every((key) => item[key] == null || typeof item[key] === "string")
+      && (item.tentative === undefined || typeof item.tentative === "boolean"));
 }
 
 function isAssignment(value: unknown): value is Assignment {
@@ -89,10 +100,10 @@ export function classroomConversation(code: string, round: string, token: string
     recap: (signal: AbortSignal) => requestApi(`${base}/student/recap`, isRecap, {
       headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     }),
-    reflection: (body: { submission_id: string; transcript: string } | null, signal: AbortSignal) =>
+    reflection: (body: { submission_id: string; transcript: string; allow_gemini?: boolean } | null, signal: AbortSignal, invite?: string) =>
       requestApi(`${base}/reflection${body ? "" : "/skip"}`,
         (value): value is { saved: boolean } => isRecord(value) && typeof value.saved === "boolean",
-        post(body ?? {}, signal)),
+        post(body ?? {}, signal, invite)),
     skip: (id: string, signal: AbortSignal) =>
       requestApi(`${base}/assignments/${id}/skip`, isReceipt, post({}, signal)),
   };

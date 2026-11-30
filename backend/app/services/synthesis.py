@@ -59,8 +59,6 @@ class SynthesisCache:
 def prepare(sessions, code, round_id, token, minutes):
     with sessions.teacher_round_scope(code, round_id, token, historical=True) as (db, room, round_, _):
         pack = TopicPack.model_validate(room.pack_snapshot)
-        if pack.provenance != "CURATED":
-            return None
         evidence = read_investigation(db, round_, pack)
         plan = intervention_plan(pack, evidence, minutes)
         actions = {action.intervention_id: action for action in plan.steps if action.affected_count >= EVIDENCE_MINIMUM}

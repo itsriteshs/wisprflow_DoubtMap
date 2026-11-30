@@ -155,3 +155,11 @@ The browser confirms the transcript and submits one stable UUID with `Prefer: re
 Generated drafts are private rows with a hashed capability, content hash, two-hour expiration and single approval. Creating a room validates and locks that revision before copying the approved pack into the existing immutable snapshot. The snapshot drives question allocation, vocabulary, diagnosis, recommendations and reassessment. The optional Gemini HTTP adapter receives consented teaching notes for generation only, with its own budget. No student audio or responses use that route.
 
 Speech quality checks inspect decoded PCM once, with no app-controlled audio persistence. Playback and the standalone microphone test stay local in the browser. Browser storage exceptions fall back to an in-memory capability for the open tab, with an explicit recovery limitation.
+
+## Phase 11B evidence and finalization
+
+Validated observations live on the existing attempt. The assignment’s terminal diagnosis reconciles them and no longer depends on the final attempt alone. A checked reflection keeps its own lease and evidence references. Classroom aggregation gives each member at most one finding per concept, preferring question evidence when both sources are available. Pending work has a cutoff separate from the last accepted answer.
+
+Finalization acquires the existing classroom lock, creates the report and member recaps, and persists both results atomically. Periodic finalization and authorized reads use the same path. Automatic optional synthesis runs under a separate recoverable lease, receives approved curriculum and aggregated counts, and can choose only an observed priority and an approved action. PostgreSQL findings and counts remain authoritative.
+
+The exact configured origin can use HTTP only on loopback. Public deployments require HTTPS. API keys remain server-only, and the same classroom role and provider budgets apply to no-code voice.

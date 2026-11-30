@@ -65,6 +65,18 @@ def recommendations(pack, data):
             simulation_id=intervention.simulation_id, analogy=intervention.analogy, demonstration=intervention.demonstration,
             reassessment_concept_ids=concepts,
         ))
+    for concept in pack.concepts:
+        evidence = data.concepts.get(concept.id)
+        if evidence is None or not evidence.partial:
+            continue
+        question = next(q for q in pack.questions if q.concept_id == concept.id and q.kind == "REASSESS")
+        ranked.append(Recommendation(
+            intervention_id=f"partial_{concept.id}", concept_ids=[concept.id],
+            explanation=f"Complete the reasoning for {concept.label}. {concept.required_reasoning[0]}",
+            steps=[question.text_by_language["en"]], estimated_minutes=2, affected_count=evidence.partial,
+            downstream_count=0, evidence_factor=0.5 if evidence.partial < EVIDENCE_MINIMUM else 1,
+            score=intervention_score(evidence.partial, 0, 2), simulation_id=None, reassessment_concept_ids=[concept.id],
+        ))
     return sorted(ranked, key=lambda item: (-item.score, item.intervention_id))
 
 
@@ -100,11 +112,13 @@ def dashboard_view(db, round_, state, pack, provider_mode):
         concepts.append(ConceptStats(
             concept_id=key, assigned_unique=evidence.assigned, assessed_unique=evidence.classified,
             understood=evidence.understood, misconception=evidence.misconception, insufficient=evidence.insufficient,
-            pending=evidence.pending, untested=data.joined - evidence.assigned,
+            partial=evidence.partial, eligible=data.joined,
+            pending=evidence.pending, untested=data.joined - evidence.assigned - evidence.reflected_only,
             processing=evidence.processing, failed=evidence.failed, skipped=evidence.skipped, expired=evidence.expired,
             misconception_rate=evidence.misconception / evidence.classified if evidence.classified else None,
             label=catalog[key].label, explanation=catalog[key].description,
-            status=concept_status(evidence.classified, evidence.misconception, evidence.pending, evidence.insufficient, evidence.failed),
+            status=("Partial or mixed reasoning" if evidence.partial else
+                    concept_status(evidence.classified, evidence.misconception, evidence.pending, evidence.insufficient, evidence.failed)),
             prerequisite_support=evidence.hints,
         ))
         for identifier, people in sorted(evidence.clusters.items()):
@@ -126,6 +140,34 @@ def dashboard_view(db, round_, state, pack, provider_mode):
                           count=count, pending=data.concepts[key].pending, classified=data.concepts[key].classified)
         for key, reason, count in counts if key in data.concepts
     ]
+    in_progress = sum(row.processing for row in concepts) + data.reflection_processing
+    failures = sum(row.failed for row in concepts) + data.reflection_failed
+    finalizing = round_.status == "COMPLETE" and bool(in_progress)
+    narratives = []
+    for row in concepts:
+        if not row.assessed_unique:
+            continue
+        outcomes = [(row.understood, "demonstrated understanding"), (row.partial, "showed partial understanding"),
+                    (row.misconception, "demonstrated a misconception")]
+        observed = [(count, finding) for count, finding in outcomes if count]
+        limitation = " Small sample." if row.assessed_unique < EVIDENCE_MINIMUM else ""
+        if len(observed) == 1:
+            count, finding = observed[0]
+            narratives.append(f"{count} of {row.assessed_unique} assessed participants {finding} on {row.label}.{limitation}")
+        else:
+            breakdown = ", ".join(f"{count} {finding}" for count, finding in observed)
+            narratives.append(f"Of {row.assessed_unique} assessed on {row.label}, {breakdown}.{limitation}")
+    if not narratives:
+        narratives.append("There is no confirmed educational finding yet. Responses may be pending, insufficient, or untested.")
+    untested = [row.label for row in concepts if not row.assessed_unique and not row.insufficient]
+    if untested:
+        narratives.append("No relevant evidence yet for " + ", ".join(untested) + ".")
+    if failures:
+        narratives.append(f"{failures} response checks could not finish.")
+    matrix = []
+    if data.joined >= EVIDENCE_MINIMUM:
+        matrix = [{"label": f"Participant {index + 1}", **{f"concept:{key}": value for key, value in outcomes.items()}}
+                  for index, (_, outcomes) in enumerate(sorted(data.participant_outcomes.items()))]
     return Dashboard(
         state=DashboardState(
             **state.model_dump(), submitted_count=len(data.submitted),
@@ -133,11 +175,13 @@ def dashboard_view(db, round_, state, pack, provider_mode):
             concepts_with_evidence=sum(row.assessed_unique > 0 for row in concepts),
             supported_clusters=sum(item.evidence_strength == "SUPPORTED" for item in clusters),
             cluster_count=len(clusters), submitted_attempt_count=data.attempts,
-            processing_count=sum(row.processing for row in concepts), failed_count=sum(row.failed for row in concepts),
-            finalizing=round_.status == "COMPLETE" and any(row.processing for row in concepts),
+            processing_count=in_progress, failed_count=failures, finalizing=finalizing,
             reflection_count=len(reflections), reflections_with_evidence=sum(bool(value) for value in reflections),
             provider_mode=provider_mode,
         ),
         concepts=concepts, clusters=sorted(clusters, key=lambda item: (-item.count, item.concept_id, item.misconception_id)),
         recommendations=recommendations(pack, data), allocation_summary=summary,
+        narrative=narratives, evidence_matrix=matrix, review_plan=intervention_plan(pack, data, 5).steps,
+        report_status=("FINALIZING" if finalizing else ("READY_WITH_LIMITATIONS" if failures else "READY")
+                       if round_.status == "COMPLETE" else "LIVE"),
     )
