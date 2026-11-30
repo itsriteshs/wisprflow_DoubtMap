@@ -62,11 +62,13 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [tickTime, setTickTime] = useState<number | null>(null);
   const maxLength = scope.purpose === "STUDENT_ANSWER" ? 4000 : 8000;
-  const voiceAllowed = caps?.stt === "AVAILABLE" && caps.voice_access === "INVITE_REQUIRED";
+  const publicVoice = caps?.voice_access === "PUBLIC";
+  const voiceAllowed = caps?.stt === "AVAILABLE" && (publicVoice || caps.voice_access === "INVITE_REQUIRED");
+  const voiceRequest = publicVoice ? "public" : invite.trim();
   const expired = deadline !== undefined && tickTime !== null && tickTime >= deadline;
   const unavailable = disabled || expired;
   const recorder = useRecorder({
-    scope, invite: invite.trim(), deadline, onCancel, onError,
+    scope, invite: voiceRequest, deadline, onCancel, onError,
     disabled: unavailable || !voiceAllowed,
   });
   const { state } = recorder;
@@ -93,7 +95,7 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
 
   function confirm(value: Transcript) {
     if (disabled || recorder.remaining() <= 0) return;
-    onConfirmed(value, invite.trim());
+    onConfirmed(value, voiceRequest);
     setTextMode(false);
     setTyped("");
     recorder.markConfirmed();
@@ -119,7 +121,7 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
           : caps.stt === "KEY_NOT_SET" ? "The speech provider key is missing. Use text instead."
           : "Microphone transcription is unavailable in this mode. Use text instead."}
       </p>}
-      {voiceAllowed && !unavailable && !textMode && (
+      {voiceAllowed && !publicVoice && !unavailable && !textMode && (
         <label className="block text-sm font-semibold">
           Voice access code
           <input className={`${field} mt-1`} type="password" autoComplete="off" value={invite}
@@ -158,7 +160,7 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
       )}
       <div className="flex flex-wrap gap-2">
         {voiceAllowed && !active && !textMode && recorder.canRecordAgain && (
-          <button className={`${primary} voice-record`} type="button" disabled={!invite.trim() || isCooldown || unavailable}
+          <button className={`${primary} voice-record`} type="button" disabled={!voiceRequest || isCooldown || unavailable}
             onClick={() => { void recorder.start(); }}>
             <span className="mic-icon" aria-hidden="true" />
             {state.phase === "REVIEW" || state.phase === "ERROR" ? "Record again" : "Start microphone"}

@@ -25,7 +25,7 @@ class ProviderStatus(BaseModel):
     mode: Literal["FULL", "KEYLESS", "DEGRADED"]
     limits: ProviderLimits
     stt_verified: bool | None = None
-    voice_access: Literal["INVITE_REQUIRED", "GUARD_NOT_CONFIGURED"] | None = None
+    voice_access: Literal["PUBLIC", "INVITE_REQUIRED", "GUARD_NOT_CONFIGURED"] | None = None
 
 
 TopicId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]

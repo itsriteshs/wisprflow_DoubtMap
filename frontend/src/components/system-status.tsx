@@ -70,7 +70,7 @@ export function SystemStatus() {
                 <div><dt className="inline font-semibold">Read-aloud</dt>{" "}
                   <dd className="inline">Device-dependent</dd></div>
                 <div><dt className="inline font-semibold">Classroom workflows</dt>{" "}
-                  <dd className="inline">Voice requires an access code. Classroom checks also accept text.</dd></div>
+                  <dd className="inline">{capabilities.value.voice_access === "PUBLIC" ? "Voice and text are available without an access code." : "Classroom checks accept text. Voice access depends on server configuration."}</dd></div>
               </>
             ) : (
               <div><dt className="inline font-semibold">Provider status</dt>{" "}

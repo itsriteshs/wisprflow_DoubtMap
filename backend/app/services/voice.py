@@ -23,6 +23,8 @@ MONOLINGUAL = {"en", "hi", "ta"}
 
 
 def voice_access(config: Settings) -> str:
+    if config.public_ai_enabled and config.ai_trusted_origin:
+        return "PUBLIC"
     return "INVITE_REQUIRED" if len(config.ai_invite_code.get_secret_value().strip()) >= 16 else "GUARD_NOT_CONFIGURED"
 
 
@@ -108,6 +110,8 @@ class VoiceService:
         trusted = origin == config.ai_trusted_origin if config.ai_trusted_origin else local_origin(origin)
         if not trusted:
             raise DomainError(403, "VOICE_ORIGIN_DENIED", "Voice access is restricted to the approved origin.")
+        if voice_access(config) == "PUBLIC":
+            return
         secret = config.ai_invite_code.get_secret_value().strip()
         if len(invite) <= 256 and compare_digest(invite.encode("utf-8"), secret.encode("utf-8")):
             return

@@ -9,7 +9,7 @@ export type Capabilities = {
   reasoner: ProviderState;
   tts: "CLIENT_DEPENDENT";
   stt_verified?: boolean;
-  voice_access?: "INVITE_REQUIRED" | "GUARD_NOT_CONFIGURED";
+  voice_access?: "PUBLIC" | "INVITE_REQUIRED" | "GUARD_NOT_CONFIGURED";
   limits: {
     max_concurrent: number;
     max_requests_per_minute: number;
@@ -62,7 +62,7 @@ function isCapabilities(value: unknown): value is Capabilities {
     && isProviderState(value.reasoner)
     && value.tts === "CLIENT_DEPENDENT"
     && (value.stt_verified === undefined || typeof value.stt_verified === "boolean")
-    && (value.voice_access === undefined || value.voice_access === "INVITE_REQUIRED" || value.voice_access === "GUARD_NOT_CONFIGURED")
+    && (value.voice_access === undefined || value.voice_access === "PUBLIC" || value.voice_access === "INVITE_REQUIRED" || value.voice_access === "GUARD_NOT_CONFIGURED")
     && isRecord(value.limits)
     && isPositiveInteger(value.limits.max_concurrent)
     && isPositiveInteger(value.limits.max_requests_per_minute)
