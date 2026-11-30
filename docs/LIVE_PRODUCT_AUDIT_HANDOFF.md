@@ -12,4 +12,7 @@ Routes include `/`, `/teacher/new`, `/teacher/{code}`, `/join` and `/student/{co
 
 The current prototype is limited to two topic packs, one reassessment per room, and participant-level matching only in aggregate reports. TCP questions have English, Hindi, Tamil, Hinglish and Tanglish variants. Newton's question bank is English. Speech quality varies by language and device. Browser read-aloud requires a suitable local voice. The simulation models simplified no-loss TCP. It provides no physics simulation. Results describe formative responses, not grades or a classroom pilot. Arbitrary syllabus ingestion, a topic generator, institutional accounts and production-scale load testing remain outside this release.
 
-Hosted links, the release commit, deployed screenshots and measured cloud outcomes are populated after the cloud deployment is verified.
+- [Public app](https://frontend-production-a6bb8150.up.railway.app)
+- [Public source](https://github.com/itsriteshs/wisprflow_DoubtMap) at application checkpoint `b934b7b`
+- [Railway dashboard](https://railway.com/project/5ec7b98b-a968-4fb1-96d7-ff99b50db11f)
+- Cloud screenshots are saved locally in `DoubtMap_Phase10_Railway_Screenshots`. The classroom entries in those screenshots were disposable synthetic tests.
