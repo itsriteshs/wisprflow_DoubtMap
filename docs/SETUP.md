@@ -18,6 +18,7 @@ Use two isolated desktop browser contexts first (normal + private windows; separ
 ```
 GROQ_API_KEY=
 GROQ_STT_MODEL=whisper-large-v3-turbo
+GROQ_STT_TAMIL_MODEL=
 GROQ_LLM_MODEL=openai/gpt-oss-20b
 AI_ENABLED=false
 PUBLIC_AI_ENABLED=false
@@ -33,7 +34,7 @@ BACKEND_INTERNAL_URL=http://backend:8000
 DATA_RETENTION_HOURS=24
 APP_PORT=3000
 ```
-Compose passes vars with `${VAR:-default}`; never `env_file: .env` required. Backend DB URL derived from DB vars (escape password correctly). Local defaults only, DB not exposed; set strong password and durable storage for hosting. `AI_INVITE_CODE` optional server-only when deliberately exposing full mode; never compare on frontend. For public full AI require invite + rate limits; if guard is not implemented disable AI on public host. Keyless mode with no credentials never calls provider; teacher/student real text fallback. If `AI_ENABLED=true` but missing key report KEY_NOT_SET. `PUBLIC_AI_ENABLED=false` deployment must keep provider disabled on public host or protected private test; cannot trust Host header alone to decide. Codex must document how local AI and public AI guard are configured and verified. Use global shared provider request cap as conservative combined budget; lower than actual account limits, adjust only after checking. Limit public session creates/joins and audio payload too. No real secrets in docs or test fixtures.
+Compose uses optional environment overrides. The backend derives its PostgreSQL URL and the database stays internal. `GROQ_STT_TAMIL_MODEL=whisper-large-v3` opts Tamil and Tanglish into the larger model while other languages keep the default. Leave it empty to use the same STT model for every language. Voice currently requires a trusted loopback origin and the backend-only invite. The same-origin proxy checks the request authority, then the backend verifies the invite and applies rolling limits before provider calls. Public instances can use keyless mode. Keep `PUBLIC_AI_ENABLED=false`. Any future full-AI public setup needs a separate approved deployment and scoped expiring authorization.
 
 ## Phase 10 — release accounts
 - GitHub public repo: push reviewed main, test anonymous clone in a fresh directory. Include README, Compose, env example and docs. No secret anywhere in history; revoke if exposed. GitHub login and repo URL only required for submission.

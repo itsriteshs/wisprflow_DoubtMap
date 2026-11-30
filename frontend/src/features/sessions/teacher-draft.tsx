@@ -6,7 +6,7 @@ import type { TeacherIntent } from "@/lib/api/intent";
 import { updateDraft } from "./draft-intent";
 import { TeacherCommand } from "./teacher-command";
 import { api, ApiError, type TopicSummary } from "@/lib/api/client";
-import { sessionsApi, type ApprovedGraph, type CreateSession } from "@/lib/api/sessions";
+import { sessionsApi, type ApprovedGraph, type CreateSession, type Language, languages } from "@/lib/api/sessions";
 import { clearPendingTeacher, makeToken, rememberPendingTeacher, readPendingTeacher, rememberToken, usePendingTeacher } from "./browser-session";
 import { card, ConceptGraph, field, primary, secondary, SessionError, Workspace } from "./ui";
 
@@ -17,6 +17,7 @@ export function TeacherDraft() {
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [catalogError, setCatalogError] = useState<unknown>(null);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [voiceLanguage, setVoiceLanguage] = useState<Language>("en");
   const [topicId, setTopicId] = useState("");
   const [objectives, setObjectives] = useState<string[]>([]);
   const [duration, setDuration] = useState("120");
@@ -126,18 +127,11 @@ export function TeacherDraft() {
   }
 
   return (
-    <Workspace title="Create an assessment">
+    <Workspace title="What did you teach today?" variant="teacher">
       <SessionError error={catalogError} retry={() => {
         setCatalogError(null);
         setCatalogAttempt((count) => count + 1);
       }} />
-      <section className={`${card} space-y-3`} aria-labelledby="teacher-voice">
-        <h2 id="teacher-voice" className="text-xl font-semibold">Draft instruction</h2>
-        <p>Record or type an instruction to update the assessment below.</p>
-        <TeacherCommand scope={{ purpose: "TEACHER_DRAFT", language: "en" }} draft={draft}
-          disabled={!!busy || !!pending || !catalogLoaded} onBusy={setInterpreting}
-          onIntent={applyCommand} title="Confirmed draft instruction" />
-      </section>
       {!catalogLoaded && !catalogError && <p role="status">Loading topics…</p>}
       <SessionError error={error} />
       {pending && (
@@ -149,8 +143,24 @@ export function TeacherDraft() {
         </section>
       )}
       {catalogLoaded && !topics.length && <p>No topics are available.</p>}
+      <div className="teacher-draft-grid">
+      <section className={`${card} voice-draft space-y-4`} aria-labelledby="teacher-voice">
+        <h2 id="teacher-voice" className="text-xl font-semibold">Draft instruction</h2>
+        <p>Describe the concepts you want to check and how much time students should have.</p>
+        <blockquote className="transcript-card">“Check slow start and congestion avoidance for two minutes.”</blockquote>
+        <label className="block font-semibold">Instruction language
+          <select className={field} value={voiceLanguage} onChange={(event) => setVoiceLanguage(event.target.value as Language)}>
+            {Object.entries(languages).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          </select>
+        </label>
+        <TeacherCommand scope={{ purpose: "TEACHER_DRAFT", language: voiceLanguage }} draft={draft}
+          disabled={!!busy || !!pending || !catalogLoaded} onBusy={setInterpreting}
+          onIntent={applyCommand} title="Confirmed draft instruction" />
+      </section>
+      <div className="min-w-0 space-y-4">
       {topics.length > 0 && !pending && (
-        <form onSubmit={preview} className={card}>
+        <form onSubmit={preview} className={`${card} space-y-4`}>
+          <h2 className="text-xl font-semibold">Assessment settings</h2>
           <fieldset disabled={!!busy || interpreting} className="space-y-4">
             <div className="space-y-1">
               <label htmlFor="topic" className="font-semibold">Topic</label>
@@ -167,7 +177,7 @@ export function TeacherDraft() {
               <fieldset className="space-y-2">
                 <legend className="mb-1 font-semibold">Learning objectives</legend>
                 {topic.concepts.map(({ id, label }) => (
-                  <label className="flex items-center gap-2" key={id}>
+                  <label className="choice-row flex items-center gap-2" key={id}>
                     <input type="checkbox" checked={objectives.includes(id)} onChange={(event) => {
                       const checked = event.target.checked;
                       setObjectives((previous) => checked ? [...previous, id] : previous.filter((item) => item !== id));
@@ -212,6 +222,8 @@ export function TeacherDraft() {
           </button>
         </section>
       )}
+      </div>
+      </div>
     </Workspace>
   );
 }

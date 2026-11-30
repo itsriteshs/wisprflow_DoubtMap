@@ -52,12 +52,13 @@ def owned(db, round_id, participant_id, assignment_id):
     return assignment
 
 
-def view(assignment, round_, participant, now):
+def view(assignment, round_, participant, now, translations):
     return AssignmentView(
         assignment_id=assignment.id, concept_id=assignment.concept_id,
         question_id=assignment.current_question_id, question_text=assignment.current_question_text,
         status=assignment.status, followup_count=assignment.followup_count, turn_index=assignment.followup_count,
         deadline_at=round_.deadline_at, server_now=now, language=participant.language,
+        question_language=participant.language if participant.language in translations else "en",
     )
 
 
@@ -89,7 +90,10 @@ class Conversation:
                     attempt = pending_attempt(db, assignment)
                     if attempt is None or attempt.lease_expires_at <= now:
                         restore_question(assignment)
-                return NextAssignment(assignment=view(assignment, round_, participant, now), state=assignment.status)
+                translations = next(q["text_by_language"] for q in room.pack_snapshot["questions"]
+                                    if q["id"] == assignment.current_question_id)
+                return NextAssignment(assignment=view(assignment, round_, participant, now, translations),
+                                      state=assignment.status)
             member = db.get(RoundMember, (round_id, participant.id))
             if member.completed_at is not None:
                 return NextAssignment(assignment=None, state="COMPLETE", reason="NO_QUESTIONS")
@@ -124,7 +128,7 @@ class Conversation:
             db.add(SchedulerEvent(id=uuid4(), round_id=round_id, assignment_id=assignment.id,
                                  reason_code=decision.reason, reason=REASONS[decision.reason],
                                  score_components=decision.event(), created_at=now))
-            return NextAssignment(assignment=view(assignment, round_, participant, now), state="ASSIGNED")
+            return NextAssignment(assignment=view(assignment, round_, participant, now, question.text_by_language), state="ASSIGNED")
 
     def reserve(self, code, round_id, assignment_id, token, body, lease_seconds):
         with self.sessions.student_round_scope(code, round_id, token) as (db, room, round_, participant, now):
@@ -213,7 +217,7 @@ class Conversation:
                 assignment.current_question_text = question_text(followup, participant.language)
                 assignment.asked_at = now
                 assignment.status = "FOLLOWUP"
-                answer = AnswerResult(state="FOLLOWUP", assignment=view(assignment, round_, participant, now),
+                answer = AnswerResult(state="FOLLOWUP", assignment=view(assignment, round_, participant, now, followup.text_by_language),
                                       message="Here is a follow-up question.")
             else:
                 turns = {turn.index: turn for turn in reservation.context.turns}

@@ -55,7 +55,7 @@ export function TeacherCommand({ scope, draft, disabled, onBusy, onIntent, title
         onConfirmed={(value, invite) => { void apply(value.transcript, invite); }} />
       {working && <p role="status">Interpreting the command…</p>}
       {transcript && (
-        <div className="space-y-2 rounded-md bg-emerald-50 p-3">
+        <div className="transcript-card space-y-2">
           <h3 className="font-semibold">{title}</h3>
           {message && <p>{transcript}</p>}
           <SpeechOutput text={message || transcript} language={scope.language ?? "en"} />

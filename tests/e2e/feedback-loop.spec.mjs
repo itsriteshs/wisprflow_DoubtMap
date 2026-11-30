@@ -1,5 +1,20 @@
 import { expect, test } from "@playwright/test";
 
+const screenshots = process.env.DOUBTMAP_SCREENSHOTS;
+
+async function checkLayout(page, name, target) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (screenshots) {
+    const path = `${screenshots}/${name}-${page.viewportSize().width}.png`;
+    if (target) await target.screenshot({ path, animations: "disabled" });
+    else await page.screenshot({ path, fullPage: true, animations: "disabled" });
+  }
+}
+
 async function confirmText(page, text, endpoint) {
   await page.getByRole("button", { name: "Use text instead" }).click();
   await page.getByLabel("Transcript text").fill(text);
@@ -16,10 +31,24 @@ test("evidence selects a TCP simulation and a returning student supplies matched
   const teacher = await teacherContext.newPage();
   const student = await studentContext.newPage();
   try {
-    await teacher.goto("/teacher/new");
-    await teacher.getByLabel("Topic", { exact: true }).selectOption("tcp_congestion_control");
-    await teacher.getByLabel("Slow start", { exact: true }).check();
-    await teacher.getByRole("button", { name: "Preview assessment" }).click();
+    await teacher.goto("/");
+    const startLink = teacher.getByRole("link", { name: "Start a session" });
+    for (const [width, height] of [[320, 720], [375, 812], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
+      await teacher.setViewportSize({ width, height });
+      await expect(startLink).toBeVisible();
+      await expect(teacher.getByRole("link", { name: "Join a class" })).toBeVisible();
+      await checkLayout(teacher, "landing");
+    }
+    await teacher.getByRole("button", { name: /02 Speak/ }).click();
+    await expect(teacher.getByText("Student explanation", { exact: true })).toBeVisible();
+    await startLink.focus();
+    await teacher.keyboard.press("Enter");
+    const draft = await confirmText(teacher, "Check slow start for two minutes.", "/teacher/intent");
+    expect(draft.topic_id).toBe("tcp_congestion_control");
+    await expect(teacher.getByRole("heading", { name: "Assessment preview" })).toBeVisible();
+    await checkLayout(teacher, "teacher-preview");
+    await teacher.setViewportSize({ width: 390, height: 844 });
+    await checkLayout(teacher, "teacher-preview");
     await teacher.getByRole("button", { name: "Confirm and create lobby" }).click();
     const invitation = teacher.getByRole("link", { name: "Student joining URL" });
     await expect(teacher.getByRole("img", { name: "Student joining QR code" })).toBeVisible();
@@ -28,7 +57,12 @@ test("evidence selects a TCP simulation and a returning student supplies matched
     const studentState = (credential) => studentContext.request.get(`/api/v1/sessions/${code}/student/state`, {
       headers: { Authorization: `Bearer ${credential}` },
     });
+    await teacher.setViewportSize({ width: 1440, height: 900 });
+    await checkLayout(teacher, "classroom-lobby");
+    await teacher.setViewportSize({ width: 390, height: 844 });
+    await student.setViewportSize({ width: 375, height: 812 });
     await student.goto(link);
+    await checkLayout(student, "student-join");
     await student.getByRole("checkbox", { name: /I agree to join/ }).check();
     await student.getByRole("button", { name: "Join assessment" }).click();
     await expect(teacher.getByTestId("participant-count")).toHaveText("Participants joined 1");
@@ -38,6 +72,8 @@ test("evidence selects a TCP simulation and a returning student supplies matched
     await teacher.getByRole("button", { name: "Start assessment", exact: true }).click();
     const initialQuestion = (await (await first).json()).assignment;
     expect(initialQuestion.concept_id).toBe("slow_start");
+    await expect(student.getByText(initialQuestion.question_text)).toBeVisible();
+    await checkLayout(student, "student-assessment");
     expect((await confirmText(student, "It doubles until packet loss happens.", "/answer")).state).toBe("FOLLOWUP");
     expect((await confirmText(student, "It continues doubling even after the threshold.", "/answer")).state).toBe("COMPLETE");
 
@@ -45,6 +81,12 @@ test("evidence selects a TCP simulation and a returning student supplies matched
     await expect(teacher.getByText("Assessment complete", { exact: true })).toBeVisible();
     await expect(student.getByText(/Your understanding check is complete/)).toBeVisible();
     await teacher.getByRole("button", { name: "Get teaching plan" }).click();
+    const plan = teacher.getByRole("region", { name: "Teaching plan" });
+    await expect(plan.getByRole("heading", { name: "5-minute teaching plan" })).toBeVisible();
+    await teacher.setViewportSize({ width: 1440, height: 900 });
+    await checkLayout(teacher, "concept-dashboard", teacher.getByRole("region", { name: "Classroom intelligence" }));
+    await checkLayout(teacher, "intervention", plan);
+    await teacher.setViewportSize({ width: 390, height: 844 });
     await teacher.getByRole("button", { name: "Demonstrate this finding" }).click();
     const simulator = teacher.getByRole("region", { name: "TCP congestion window simulation" });
     await expect(simulator.getByText(/1 supporting participant · Limited evidence/)).toBeVisible();
@@ -55,6 +97,7 @@ test("evidence selects a TCP simulation and a returning student supplies matched
     await teacher.getByRole("button", { name: "Confirm simulation changes" }).click();
     await expect(simulator.getByLabel("Threshold (segments)")).toHaveValue("8");
     await expect(simulator.getByText(/One RTT later it reaches 9 segments and the incorrect model predicts 16/)).toBeVisible();
+    await checkLayout(teacher, "tcp-simulation", simulator);
     expect((await confirmText(teacher, "Hide the incorrect behavior.", "/teacher/intent")).show_misconception).toBe(false);
     await teacher.getByRole("button", { name: "Confirm simulation changes" }).click();
     await expect(simulator.getByLabel("Show incorrect curve")).not.toBeChecked();
@@ -100,11 +143,13 @@ test("evidence selects a TCP simulation and a returning student supplies matched
     const active = await (await studentState(studentToken)).json();
     expect(active.round_state.deadline_at).toBe(newQuestion.deadline_at);
     expect((await confirmText(student, "It grows exponentially until it reaches the threshold.", "/answer")).state).toBe("COMPLETE");
-    await expect(report.getByText("1 matched classified participants · Limited matched sample")).toBeVisible();
+    await expect(report.getByText("1 matched classified participant · Limited matched sample")).toBeVisible();
     await expect(report.getByText(/0\/1 \(0%\).*1\/1 \(100%\)/)).toBeVisible();
     await expect(report.getByText(/1 misconception to understood/)).toBeVisible();
     await teacher.getByRole("button", { name: "End assessment" }).click();
     await expect(report.getByText(/Final results/)).toBeVisible();
+    await teacher.setViewportSize({ width: 768, height: 1024 });
+    await checkLayout(teacher, "matched-report", report);
     const forbidden = await studentContext.request.get(
       `/api/v1/sessions/${code}/rounds/${returning.round_state.round_id}/comparison`,
       { headers: { Authorization: `Bearer ${studentToken}` } });

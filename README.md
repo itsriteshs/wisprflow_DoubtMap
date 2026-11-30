@@ -24,7 +24,7 @@ Only the frontend publishes a host port, bound to loopback. The browser uses rel
 | --- | --- |
 | `frontend/` | Next.js App Router, Tailwind, typed API client, same-origin proxy, and frontend tests |
 | `backend/` | FastAPI routers, validated schemas, service and provider boundaries, SQLAlchemy repository, Alembic, and backend tests |
-| `content/topic-packs/` | Versioned TCP topic pack with approved prerequisites and private diagnostic content |
+| `content/topic-packs/` | Versioned TCP and Newton topic packs with approved prerequisites and private diagnostic content |
 | `tests/e2e/` | Playwright tests against an isolated Compose stack |
 | `scripts/` | Container-based backend, frontend, and end-to-end infrastructure checks |
 | `docs/` and `phases/` | Specifications, decisions, implementation evidence, and phase gates |
@@ -35,16 +35,17 @@ Compose starts with defaults defined in [the setup contract](docs/SETUP.md). An 
 
 - `APP_PORT` changes the host port. `BACKEND_INTERNAL_URL` is a server-only setting and defaults to `http://backend:8000`.
 - `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` configure the local database. The bundled password is a local development default. PostgreSQL applies initialization settings when creating the volume. Changing variables alone does not change existing database users or passwords.
-- `AI_ENABLED` defaults to `false`. The app remains usable with text input and device speech synthesis. The speech provider uses `GROQ_API_KEY` and `GROQ_STT_MODEL` on the backend. `GROQ_LLM_MODEL` selects the teacher intent model. Basic text commands are available without provider credentials.
+- The bundled DM Sans font is distributed under the [SIL Open Font License](frontend/src/app/assets/DM-Sans-OFL.txt). The illustrative classroom image is an original generated asset.
+- `AI_ENABLED` defaults to `false`. The app remains usable with text input and device speech synthesis. The speech provider uses `GROQ_API_KEY` and `GROQ_STT_MODEL` on the backend. `GROQ_LLM_MODEL` selects the teacher intent model. Basic text commands are available without provider credentials. Optional `GROQ_STT_TAMIL_MODEL` selects an alternative for Tamil and Tanglish while preserving the default for other languages.
 - `DATA_RETENTION_HOURS` defaults to 24 hours after completion, or 24 hours from creation for an abandoned lobby. The backend purges expired sessions on startup and periodically.
 - Use `docker compose up -d` after changing a runtime setting to recreate affected containers.
 
 ## Try a classroom session
 
-1. Open [DoubtMap](http://localhost:3000/) in Chrome and select **Create a session**. Choose **TCP congestion control**, select **Congestion avoidance**, enter **120** seconds, and optionally enter an expected size of **2**.
+1. Open [DoubtMap](http://localhost:3000/) in Chrome and select **Start a session**. Choose **TCP congestion control**, select **Congestion avoidance**, enter **120** seconds, and optionally enter an expected size of **2**.
 2. Click **Preview assessment**. Check that prerequisites such as Congestion window and Slow-start threshold appear. Click **Confirm and create lobby**. Keep the teacher tab open.
 3. Use **Copy link** and paste the joining URL into a Chrome incognito window. Choose **Hindi**, check the consent box, and click **Join assessment**. Refresh the student page and confirm that the teacher count stays at **1**.
-4. Open a Chrome Guest window or a different browser for the second student. Select **Join a session**, enter the teacher’s code, choose **Tanglish**, and consent. Return to the teacher tab and confirm the count is **2**.
+4. Open a Chrome Guest window or a different browser for the second student. Select **Join a class**, enter the teacher’s code, choose **Tanglish**, and consent. Return to the teacher tab and confirm the count is **2**.
 5. Click **Start assessment**. Both students should show **Assessment in progress** and countdowns within a couple of seconds of each other. Refresh one student and verify the timer continues from the same deadline.
 6. Click **End assessment**. Both students should see **The assessment has ended**. The teacher can remove the session with **Delete session** and **Confirm deletion**.
 
@@ -96,6 +97,14 @@ In **Teaching support**, enter a time from 1 to 15 minutes or use the existing m
 
 The full workflow also works with manual controls and **Use text instead** in keyless mode. Results describe immediate matched responses. Small samples are labelled and participant identities, individual transitions and transcripts stay out of the report.
 
+## Curriculum and privacy
+
+- TCP congestion control has approved initial, follow-up, and alternate questions in English, Hindi, Tamil, Hinglish, and Tanglish. Existing rooms retain their original curriculum snapshots.
+- Newton’s laws of motion covers net force, inertia, friction, acceleration, and action–reaction pairs. Its question bank is English. Students can still answer in their preferred language. Newton uses the same diagnosis, map, intervention and comparison workflow.
+- Full AI access is loopback-only and requires the private invite. The high-level teacher views expose aggregates. Audio is processed in memory, and confirmed text can be stored as classroom evidence. The app redacts common contact details and removes a session and its dependent data on deletion or expiry. External provider processing follows the provider’s data controls.
+
+The [Phase 09 verification and manual walkthrough](docs/TEST_RELEASE.md#phase-09-manual-microphone-and-device-check) distinguish synthetic speech, live provider execution and physical-device checks.
+
 ## Run the checks
 
 ```sh
@@ -116,3 +125,7 @@ The backend suite runs migrations and real SQL queries against a temporary Postg
 - If the page reports a database outage, check `docker compose ps` and retry `curl -fsS http://localhost:3000/api/v1/health` once PostgreSQL is healthy. The page’s **Check again** button refreshes system status.
 
 See [phase progress](docs/PROGRESS.md) for the checks executed in this workspace.
+
+## Railway deployment
+
+The hosted layout uses a public Next.js frontend, a private FastAPI backend and persistent private PostgreSQL. See the [deployment guide](docs/RAILWAY_DEPLOYMENT.md) and [product audit handoff](docs/LIVE_PRODUCT_AUDIT_HANDOFF.md). Local Compose remains keyless by default.

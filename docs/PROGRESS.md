@@ -12,7 +12,7 @@ Phases 00 and 01 are verified. The owner accepted Phases 02 and 03 as engineerin
 | 06 Dashboard | ENGINEERING PASS | 107 backend, 13 frontend, and 9 Chromium tests, live Groq integration, and responsive browser rerun | Authentic voice and physical-device acceptance deferred |
 | 07 Simulation | ENGINEERING PASS | Deterministic curves, PostgreSQL-backed controls, browser automation and live synthetic-audio Groq verification | Authentic microphone and physical-device acceptance deferred to Phase 09 |
 | 08 Reassessment | ENGINEERING PASS | Matched PostgreSQL fixtures, connected browser flow, live Groq intent and diagnosis, and restart persistence | Consenting classroom acceptance remains NOT RUN |
-| 09 Hardening | NOT STARTED | | |
+| 09 Hardening | ENGINEERING PASS | v2 responsive UI, TCP v3 language prompts, Newton topic, security/retention and local Groq verification | Authentic human microphone and physical iPhone/Safari NOT RUN |
 | 10 Release | NOT STARTED | | |
 
 For each phase append: timestamp, changes, actual commands and exit status, test counts, manual results/pending, provider mode, blockers, human actions, known limitations and next phase readiness.
@@ -269,3 +269,53 @@ A separate Chromium run recorded an English text-to-speech clip through a synthe
 | Authentic microphone, multilingual speech quality, physical Safari/iPhone and consenting classroom demo | NOT RUN. Earlier language and device deferrals remain recorded for Phase 09. |
 
 Phases 07 and 08 are engineering-complete. The prototype permits one follow-up per classroom and samples at most two concepts per participant per round. Evidence remains limited to the approved TCP pack. The matched report describes immediate changes in the assessed group. No new credentials or human action were required for the engineering checks. The verified private GitHub baseline is `3ecc899`. Suggested checkpoint message is `feat: add TCP teaching simulation and matched reassessment`.
+
+## 2026-11-30, Phase 09 Product polish and hardening
+
+The reviewed Phase 07–08 baseline is local commit `a67aabb`. Both earlier gates were verified from the final logs and a healthy working stack before implementation. Phase 09 uses the approved [v2 design](../DoubtMap_DESIGN_v2.md) with a consistent grey, teal, and blue shell, locally bundled DM Sans, pill actions, a responsive landing walkthrough, an original classroom illustration, a split teacher draft and lobby, and focused student views. Graph status uses labels and color, and the view refits on viewport changes. The simulator, intervention plan, and matched report keep their original data sources. The illustrative walkthrough is separate from classroom data.
+
+The classroom image was created with the built-in image generation tool and optimized to WebP. Its prompt requested an original documentary-style South Asian college classroom, an adult Indian student quietly explaining an answer into a phone, pale grey daylight and dark teal, and no branding, lettering, or overlays. The source asset is `frontend/src/app/assets/classroom.webp`. The DM Sans license is included in the source and the runtime image.
+
+The generation prompt was
+
+> Website editorial photograph for DoubtMap, a consent-based classroom voice feedback app, original image. Landscape 4:3 crop, close view of a college-age adult Indian student in a dark navy casual overshirt, seated at a pale grey seminar desk, speaking quietly toward a small phone held naturally in one hand, looking thoughtful and at ease. Notebook on desk, another adult student softly out of focus in background, contemporary South Asian college classroom, pale muted grey daylight and subtle dark teal, documentary portrait, sophisticated warm skin tones and believable hands, quiet visual composition, wide enough for carousel panel cropping, clear subject on right half. No logos, no overlays, no captions, no lettering, no graphic charts, no posing for the camera.
+
+TCP pack v3 adds Hindi, Tamil, Hinglish and Tanglish prompts to each of its 20 questions without changing concept, question, misconception or rubric definitions. Existing sessions keep their original pack snapshots. The new English Newton pack covers net force, inertia, friction, acceleration and action–reaction pairs. Its scoped questions, neutral probes, alternate variants, rubric and intervention references passed the shared pack validator. It reuses the scheduler, diagnostic service, graph, recommendations and matched comparison. The physics content references the [OpenStax laws of motion and friction](https://openstax.org/books/university-physics-volume-1/pages/5-summary).
+
+### Bounded live speech comparison
+
+The models received the same five locally synthesized clips through the existing Groq adapter. The intended statement in every clip was that the window doubles up to the threshold and increases by one per round afterward, or grows linearly in the English wording. The timings cover the local request and response, including validation. The test checked intelligibility of the intended meaning. It did not measure recognition rates or run diagnosis on these clips.
+
+| Synthetic input | `whisper-large-v3-turbo` | `whisper-large-v3` | Review needed for these samples |
+| --- | --- | --- | --- |
+| English | PASS, 0.65 s. Preserved threshold and linear growth. | PASS, 0.31 s. Preserved both. | No meaning correction identified. |
+| Hindi | PASS, 0.31 s. Preserved doubling and one per round. | PASS, 0.44 s. Preserved both. | Technical terms remained readable. |
+| Tamil | FAIL, empty transcript. | PASS for core meaning, 0.44 s. Preserved doubling and the increment with word-level errors. | Correct the garbled words before use. |
+| Hinglish | PASS, 0.28 s. Preserved mixed-language meaning. | PASS, 0.37 s. Preserved meaning with a phonetic spelling of double. | Optional wording cleanup. |
+| Tanglish | FAIL for transcription quality, 0.30 s. The technical term and several clauses were garbled. | PASS for core meaning, 0.49 s. Preserved threshold, doubling and the new increment with awkward spelling and mixed script. | Review and edit the transcript before use. |
+
+The limited comparison supports making the alternative available through `GROQ_STT_TAMIL_MODEL` for Tamil and Tanglish. The default remains unchanged. Both models use the same provider request budget. Groq publishes different rates and a minimum billed audio length. [Groq speech-to-text documentation](https://console.groq.com/docs/speech-to-text)
+
+### Privacy and security
+
+The FastAPI backend requires the private invite and a trusted loopback origin for provider calls. The proxy checks authority for requests carrying the invite, including transcription, intent, and diagnosis. Invalid invite attempts receive a rolling 429 response without consuming provider quota. The backend retains the existing concurrency, minute and day budgets and upload/deadline limits. Framing, referrer, content-type, and device-permission headers are set by Next.js.
+
+The controlled-time PostgreSQL test verified expiry of an initial round and its reassessment, including the session, two rounds, participant, memberships, assignments, attempts, diagnoses and scheduling records. The suite also covers explicit deletion, active-round expiry and code tombstones. Local app storage keeps confirmed text after redaction of common contact details. The test showed that a submitted email was missing from stored text and from teacher aggregates. Small clusters retain the existing paraphrase suppression. Multipart audio is processed in memory and cleaned up. No app-controlled deletion claim extends to external processing, backups, or infrastructure logs. [Groq data controls](https://console.groq.com/docs/your-data)
+
+Read-aloud now uses voices identified as local by the browser and follows the actual question language. When a voice is unavailable, the question remains available as text. The Chromium fixture verifies replay, stopping, recording cleanup and deadline cancellation. Native headless Chrome reported no installed local voices in its browser inventory, even though the macOS command-line synthesizer offered English, Hindi and Tamil. Human playback on a supported device remains NOT RUN.
+
+### Release-gate results
+
+| Check | Actual result |
+| --- | --- |
+| Backend and migration parity | PASS. 129 tests and schema parity at `0005_feedback_loop`. One existing Starlette TestClient deprecation warning. |
+| Frontend | PASS. Lint, type checking, 19 tests and production build. |
+| Complete browser regression | PASS. 10 Chromium tests. The keyless feedback-loop test covers landing through comparison and initial history. The classroom-intelligence test covers adaptive assignment, real persisted evidence, and polling recovery. Session regression verifies restart recovery. The other stage uses an isolated synthetic speech fixture to exercise recording review and cleanup. |
+| Responsive acceptance | PASS. The landing was measured at 320, 375, 390, 768, 1024 and 1440 px and entered via keyboard. Actual browser screenshots cover the teacher draft, classroom lobby, student join and question, transcript review, dashboard, intervention, simulator and matched report. A separate headless WebKit landing check passed at 390 px. The final mobile button and consent refinements passed two targeted Chromium reruns. Nine representative foreground/background pairs measured at least 4.5:1. |
+| Compose and clean keyless smoke | PASS. Compose config, real readiness, catalogue and security headers, PostgreSQL outage recovery and persistence across container recreation. The initial smoke assertion still expected the old heading and single topic. Updated it for the new landing and two-topic catalogue. |
+| Live Groq / Newton | PASS. Synthetic Chromium microphone audio was recognized by Whisper in 1.06 s with no transcript edit. GPT-OSS selected Newton, inertia and net force, and 120 seconds in 1.04 s. The initial live draft result did not preserve the expected fields, which the revised prompt corrected. The synthetic Newton reassessment matched the initial misconception to a correct response. An independent provider check confirmed PostgreSQL stored UNDERSTOOD with method LLM and an evidence span in 0.71 s. |
+| Live Groq / Tamil text | PASS. The app displayed an actual localized TCP slow-start question, accepted a synthetic confirmed Tamil text answer, and reported the expected classification in 1.64 s. |
+| Credential and dependency audit | PASS. Configured values and common credential patterns were checked in Git candidates and history. The configured values were checked in test logs, frontend runtime environment, and the exported backend and frontend image layers. npm runtime audit and the locked Python runtime audit found zero known vulnerabilities in their databases. |
+| Authentic human speech, supported-device read-aloud and physical Safari/iPhone | NOT RUN. Synthetic results do not resolve authentic microphone accuracy or physical Safari. No public tunnel or deployment was created. |
+
+The keyless rollback path stays usable in both topics. Newton has English questions. Tamil and Tanglish recognition remain quality-sensitive, especially on the default Turbo model. The current app and database are running at `http://localhost:3000`. The exact human steps are in [TEST_RELEASE.md](TEST_RELEASE.md#phase-09-manual-microphone-and-device-check). No human action is needed to run the verified local flows. Phase 09 is engineering-complete subject to those manual acceptance results. Suggested checkpoint message is `feat: polish DoubtMap and harden multilingual classroom workflows`.

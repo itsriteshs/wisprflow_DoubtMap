@@ -13,6 +13,11 @@ and empty concept_ids even when a topic and objectives are present in the contex
 concept_ids, when nonempty, are the full resulting selection.
 Infer the topic only from a named topic or unambiguous approved concepts. Never invent objectives.
 Duration is in seconds, and must be explicitly requested to appear in the output.
+Teachers may first describe the lesson and then ask for a check. Extract both the named topic and
+the explicitly requested objectives from that instruction. A named Newton law refers to the
+newton_laws_of_motion topic when that topic is in the catalog.
+Example: "I've finished teaching Newton's first law. Check inertia and net force for two minutes."
+=> CREATE_DRAFT, topic_id newton_laws_of_motion, concept_ids ["inertia","net_force"], duration_seconds 120.
 A confirmation such as 'Yes, start' in draft context means CONFIRM_DRAFT, which proposes creating a lobby.
 Return CLARIFY for ambiguity or invalid duration, UNSUPPORTED for out-of-scope requests.
 For CONFIRM_DRAFT, CLARIFY or UNSUPPORTED use null topic_id and duration_seconds and empty concept_ids.
@@ -54,6 +59,9 @@ def normalize(text: str) -> str:
 
 def basic_intent(request: IntentRequest, packs: dict[str, TopicPack]) -> TeacherIntent:
     phrase = normalize(request.transcript)
+    introduction = re.fullmatch(r"(?:i ve finished teaching|i (?:just )?taught) .+?\. ((?:check|assess|quiz on) .+)", phrase)
+    if introduction and not request.code:
+        phrase = introduction[1]
     if phrase in DRAFT_CONFIRM | ROUND_START:
         if request.code and phrase in ROUND_START:
             return pending("START_ROUND", "Confirm to start the assessment timer.")

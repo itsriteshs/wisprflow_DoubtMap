@@ -9,6 +9,9 @@
 *.mp3
 *.m4a
 *.ogg
+*.aiff
+*.flac
+*.aac
 *.mp4
 *.dump
 *.sql
@@ -22,3 +25,5 @@ next-env.d.ts
 coverage/
 playwright-report/
 test-results/
+
+.railway/

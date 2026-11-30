@@ -1,29 +1,50 @@
 "use client";
 
-import { useMemo } from "react";
-import { Background, Controls, MarkerType, Position, ReactFlow } from "@xyflow/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Background, Controls, MarkerType, Position, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { Dashboard } from "@/lib/api/dashboard";
 import type { ApprovedGraph } from "@/lib/api/sessions";
 import { conceptLayout, observedRate } from "./concept-layout";
 import { card, secondary } from "./ui";
 
+function evidenceColor(status?: string) {
+  if (status === "Mostly demonstrated understanding") return "var(--success-bg)";
+  if (status === "High observed misconception rate") return "var(--error-bg)";
+  if (status === "Mixed understanding" || status === "Limited classified evidence") return "var(--warning-bg)";
+  return "var(--unknown-bg)";
+}
+
 export function ClassroomDashboard({ graph, data, focus, onFocus }: {
   graph: ApprovedGraph; data: Dashboard; focus: string; onFocus: (id: string) => void;
 }) {
+  const graphArea = useRef<HTMLDivElement>(null);
+  const [flow, setFlow] = useState<ReactFlowInstance | null>(null);
+  useEffect(() => {
+    if (!flow || !graphArea.current) return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { void flow.fitView({ padding: 0.2, maxZoom: 1.05 }); });
+    });
+    observer.observe(graphArea.current);
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  }, [flow]);
   const layout = useMemo(() => conceptLayout(graph), [graph]);
   const edges = useMemo(() => graph.edges.map(({ from, to }) => ({
     id: `${from}-${to}`, source: from, target: to, markerEnd: { type: MarkerType.ArrowClosed },
   })), [graph]);
   const stats = new Map(data.concepts.map((item) => [item.concept_id, item]));
-  const detail = stats.get(focus) ?? data.concepts[0];
+  const suggested = data.recommendations[0]?.concept_ids[0];
+  const detail = stats.get(focus) ?? (suggested ? stats.get(suggested) : undefined) ?? data.concepts[0];
   const clusters = data.clusters.filter((item) => item.concept_id === detail?.concept_id);
   const labels = new Map(graph.concepts.map(({ id, label }) => [id, label]));
   const nodes = layout.map(({ id, label, position }) => {
     const counts = stats.get(id);
     return {
       id, position, selected: detail?.concept_id === id, sourcePosition: Position.Right, targetPosition: Position.Left,
-      style: { width: 220, minHeight: 88, padding: 8 },
+      style: { width: 176, minHeight: 84, padding: 8, borderRadius: 15, background: evidenceColor(counts?.status),
+        border: `2px solid ${detail?.concept_id === id ? "var(--blue)" : "var(--border-strong)"}`, color: "var(--foreground)" },
       ariaLabel: `${label}, ${counts?.status ?? "Not tested"}`,
       data: { label: <div><strong>{label}</strong><br />{counts?.status ?? "Not tested"}<br />
         {counts?.assessed_unique ?? 0} classified · {counts?.misconception ?? 0} misconceptions
@@ -35,20 +56,29 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
   return (
     <section className={`${card} min-w-0 space-y-4`} aria-labelledby="classroom-intelligence">
       <h2 id="classroom-intelligence" className="text-xl font-semibold">Classroom intelligence</h2>
-      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="Classroom metrics">
-        <p>Submitted responses <strong>{state.submitted_count}</strong> participants</p>
+      <div className="metric-grid text-sm" aria-label="Classroom metrics">
+        <p>Submitted responses <strong>{state.submitted_count}</strong></p>
         <p>Completed assessment <strong>{state.completed_count}</strong></p>
         <p>Participants with classified evidence <strong>{state.classified_participant_count}</strong></p>
         <p>Pending assignments <strong>{state.pending_count}</strong></p>
         <p>Concepts with classified evidence <strong>{state.concepts_with_evidence} / {state.focus_concept_ids.length}</strong></p>
         <p>Misconception clusters <strong>{state.supported_clusters}</strong></p>
         <p>Provider mode <strong>{state.provider_mode}</strong></p>
-        <p>Updated {new Date(state.server_now).toLocaleTimeString()}</p>
+
       </div>
+      <p className="text-sm text-slate-600">Updated {new Date(state.server_now).toLocaleTimeString()}</p>
       <p className="text-sm text-slate-600">Rates describe the participants assessed for each concept. Adaptive sampling limits classroom-wide conclusions. Edges show approved prerequisites.</p>
-      <div className="h-[380px] w-full rounded-lg border border-slate-200" aria-label="Interactive concept graph">
+      <div className="graph-legend" aria-label="Concept status legend">
+        <span style={{ background: "var(--success-bg)" }}>Demonstrated understanding</span>
+        <span style={{ background: "var(--error-bg)" }}>Misconception</span>
+        <span style={{ background: "var(--warning-bg)" }}>Mixed or limited</span>
+        <span style={{ background: "var(--unknown-bg)" }}>Untested or insufficient</span>
+      </div>
+      <div className="dashboard-detail-grid">
+      <div className="min-w-0 space-y-3">
+      <div ref={graphArea} className="h-[380px] w-full rounded-lg border border-slate-200" aria-label="Interactive concept graph">
         <ReactFlow nodes={nodes} edges={edges} onNodeClick={(_, node) => onFocus(node.id)}
-          nodesDraggable={false} nodesConnectable={false} fitView fitViewOptions={{ padding: 0.2 }}
+          nodesDraggable={false} nodesConnectable={false} onInit={setFlow} fitView fitViewOptions={{ padding: 0.2, maxZoom: 1.05 }}
           minZoom={0.2} maxZoom={2} proOptions={{ hideAttribution: false }}>
           <Background />
           <Controls showInteractive={false} aria-label="Graph zoom and fit controls" />
@@ -57,6 +87,7 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
       <div className="flex flex-wrap gap-2" aria-label="Select a concept">
         {layout.map(({ id, label }) => <button key={id} type="button" className={secondary}
           aria-pressed={detail?.concept_id === id} onClick={() => onFocus(id)}>{label}</button>)}
+      </div>
       </div>
       {detail && (
         <section className="space-y-2 rounded-lg border border-slate-200 p-4" aria-label="Concept detail">
@@ -79,6 +110,7 @@ export function ClassroomDashboard({ graph, data, focus, onFocus }: {
             <p>Suggested review · {data.recommendations.find((item) => item.concept_ids.includes(detail.concept_id))?.explanation}</p>}
         </section>
       )}
+      </div>
       <section aria-label="Investigation decisions">
         <h3 className="font-semibold">Investigation decisions</h3>
         {data.allocation_summary.length ? <ul className="space-y-2">{data.allocation_summary.map((item) => (

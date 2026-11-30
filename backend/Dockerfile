@@ -27,4 +27,4 @@ COPY backend/alembic.ini ./
 COPY content/topic-packs /app/content/topic-packs
 USER doubtmap
 EXPOSE 8000
-CMD ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log"]
+CMD ["python", "-m", "app.serve"]

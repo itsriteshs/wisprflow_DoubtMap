@@ -1,5 +1,6 @@
 import { isRecord, requestApi } from "./client";
 import type { Language } from "./sessions";
+const supportedLanguages = ["en", "hi", "ta", "hinglish", "tanglish"];
 
 export type Assignment = {
   assignment_id: string;
@@ -12,6 +13,7 @@ export type Assignment = {
   deadline_at: string;
   server_now: string;
   language: Language;
+  question_language?: Language | null;
 };
 
 export type ConfirmedAnswer = {
@@ -30,7 +32,8 @@ function isAssignment(value: unknown): value is Assignment {
     && typeof value.question_id === "string" && typeof value.question_text === "string"
     && typeof value.deadline_at === "string" && typeof value.server_now === "string"
     && (value.status === "ASSIGNED" || value.status === "PROCESSING" || value.status === "FOLLOWUP")
-    && typeof value.language === "string" && ["en", "hi", "ta", "hinglish", "tanglish"].includes(value.language)
+    && typeof value.language === "string" && supportedLanguages.includes(value.language)
+    && (value.question_language == null || supportedLanguages.includes(String(value.question_language)))
     && [0, 1, 2].some((turn) => value.followup_count === turn && value.turn_index === turn);
 }
 

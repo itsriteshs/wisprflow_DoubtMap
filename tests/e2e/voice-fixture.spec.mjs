@@ -27,7 +27,7 @@ async function mediaFixture() {
       return nativeStop.apply(this, arguments);
     };
     const speech = new EventTarget();
-    speech.getVoices = () => [{ lang: "en-IN" }, { lang: "ta-IN" }];
+    speech.getVoices = () => [{ lang: "en-IN", localService: true }, { lang: "ta-IN", localService: true }];
     speech.cancel = () => { window.voiceFixture.cancels += 1; };
     speech.speak = () => { window.voiceFixture.speaks += 1; };
     Object.defineProperty(window, "speechSynthesis", { value: speech });
@@ -82,6 +82,13 @@ test("fixture teacher recorder handles permission failure, cancel, 20s auto-stop
     expect((await response).status()).toBe(200);
     await inactiveTracks(page);
     await expect(page.getByRole("button", { name: "Confirm transcript" })).toBeDisabled();
+    if (process.env.DOUBTMAP_SCREENSHOTS) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator(".voice-panel[data-phase=REVIEW]").screenshot({
+        path: `${process.env.DOUBTMAP_SCREENSHOTS}/transcript-review-390.png`, animations: "disabled",
+        mask: [page.getByLabel("Voice access code")], maskColor: "#E3EDF0",
+      });
+    }
     await page.getByLabel("Review and edit transcript").fill("Check slow start and congestion avoidance for two minutes.");
     await page.getByRole("button", { name: "Confirm transcript" }).click();
     await expect(page.getByRole("heading", { name: "Confirmed draft instruction" })).toBeVisible();

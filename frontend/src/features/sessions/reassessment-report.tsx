@@ -25,8 +25,8 @@ export function ReassessmentReport({ result, graph }: { result: Comparison; grap
               <YAxis allowDecimals={false} />
               <Tooltip />
               <Legend />
-              <Bar dataKey="before_understood" name="Before understood" fill="#475569" isAnimationActive={false} />
-              <Bar dataKey="after_understood" name="After understood" fill="#047857" isAnimationActive={false} />
+              <Bar dataKey="before_understood" name="Before understood" fill="#2a68db" isAnimationActive={false} />
+              <Bar dataKey="after_understood" name="After understood" fill="#05465d" isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -37,7 +37,7 @@ export function ReassessmentReport({ result, graph }: { result: Comparison; grap
         return (
           <section key={item.concept_id} className="space-y-2 rounded border border-slate-200 p-3">
             <h3 className="font-semibold">{label(item.concept_id)}</h3>
-            <p>{n} matched classified participants{n > 0 && n < 3 ? " · Limited matched sample" : ""}</p>
+            <p>{n} matched classified {n === 1 ? "participant" : "participants"}{n > 0 && n < 3 ? " · Limited matched sample" : ""}</p>
             {n ? <>
               <p>Before understood {item.before_understood}/{n} ({rate(item.before_understood, n)}).
                 After understood {item.after_understood}/{n} ({rate(item.after_understood, n)}).</p>

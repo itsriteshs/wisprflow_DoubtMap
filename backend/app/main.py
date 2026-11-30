@@ -45,7 +45,9 @@ async def lifespan(app: FastAPI):
     provider = GroqSpeech(groq, settings.groq_stt_model) if groq else DisabledSpeech(
         "VOICE_DISABLED", "Speech-to-text is unavailable. Use text instead."
     )
-    app.state.voice_service = VoiceService(settings, app.state.session_service, provider)
+    tamil_model = settings.groq_stt_tamil_model.strip()
+    tamil_provider = GroqSpeech(groq, tamil_model) if groq and tamil_model else None
+    app.state.voice_service = VoiceService(settings, app.state.session_service, provider, tamil_provider=tamil_provider)
     app.state.reasoner = GroqReasoner(groq, settings.groq_llm_model) if groq else None
     try:
         yield

@@ -7,7 +7,7 @@ const endpoint = (code, path = "") => `${origin}/api/v1/sessions/${code}${path}`
 
 async function createLobby(teacher) {
   await teacher.goto(origin);
-  await teacher.getByRole("link", { name: "Create a session" }).click();
+  await teacher.getByRole("link", { name: "Start a session" }).click();
   await teacher.getByLabel("Topic", { exact: true }).selectOption({ label: "TCP congestion control" });
   await teacher.getByLabel("Congestion avoidance", { exact: true }).check();
   await teacher.getByLabel("Duration (seconds)").fill("29");
@@ -97,7 +97,7 @@ test("teacher and two isolated students share a persistent, synchronized assessm
     await expect(teacher.getByTestId("participant-count")).toHaveText("Participants joined 1");
 
     await second.goto(origin);
-    await second.getByRole("link", { name: "Join a session" }).click();
+    await second.getByRole("link", { name: "Join a class" }).click();
     await second.getByLabel("Session code").fill("bad");
     await second.getByRole("button", { name: "Continue" }).click();
     await expect(second.getByRole("main").getByRole("alert")).toContainText("eight-character session code");

@@ -105,10 +105,9 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
   }
 
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-slate-700">
-        Recording is optional. Audio is sent to Groq for transcription. DoubtMap discards the clip after processing.
-        Groq’s retention policy applies to audio sent to it.
+    <div className="voice-panel space-y-3" data-phase={state.phase}>
+      <p className="voice-note">
+        Recording is optional. Groq processes the clip under its service terms. DoubtMap discards it after transcription.
       </p>
       {caps === undefined && <p role="status">Checking microphone transcription availability…</p>}
       {caps === null && <div className="space-y-1">
@@ -128,8 +127,8 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
         </label>
       )}
       {state.phase === "REQUESTING_PERMISSION" && <p role="status">Waiting for microphone permission…</p>}
-      {state.phase === "RECORDING" && <p role="status" className="font-semibold text-red-800">
-        Recording · {state.elapsed} / 20 seconds
+      {state.phase === "RECORDING" && <p role="status" className="font-semibold">
+        <span className="record-dot" aria-hidden="true" />Recording · {state.elapsed} / 20 seconds
       </p>}
       {state.phase === "PROCESSING" && <p role="status">Processing the recording…</p>}
       {state.phase === "ERROR" && <p role="alert">
@@ -159,8 +158,9 @@ export function VoiceInput({ scope, deadline, initialInvite = "", disabled = fal
       )}
       <div className="flex flex-wrap gap-2">
         {voiceAllowed && !active && !textMode && recorder.canRecordAgain && (
-          <button className={primary} type="button" disabled={!invite.trim() || isCooldown || unavailable}
+          <button className={`${primary} voice-record`} type="button" disabled={!invite.trim() || isCooldown || unavailable}
             onClick={() => { void recorder.start(); }}>
+            <span className="mic-icon" aria-hidden="true" />
             {state.phase === "REVIEW" || state.phase === "ERROR" ? "Record again" : "Start microphone"}
           </button>
         )}

@@ -85,10 +85,13 @@ class VoiceBudget:
 
 
 class VoiceService:
-    def __init__(self, config: Settings, sessions: SessionService, provider: SpeechProvider) -> None:
+    def __init__(self, config: Settings, sessions: SessionService, provider: SpeechProvider, *,
+                 tamil_provider: SpeechProvider | None = None) -> None:
         self.config = config
         self.sessions = sessions
         self.provider = provider
+        self.tamil_provider = tamil_provider
+        self.failed_invites: deque[float] = deque()
         self.budget = VoiceBudget(config)
         self.verified = False
 
@@ -102,17 +105,27 @@ class VoiceService:
             raise DomainError(503, "PROVIDER_MODEL", "The requested provider model is unset. Use basic commands or manual controls.")
         if voice_access(config) == "GUARD_NOT_CONFIGURED":
             raise DomainError(503, "VOICE_GUARD_REQUIRED", "Voice access is not configured. Use text instead.")
-        if not local_origin(origin) and not (config.public_ai_enabled and origin.startswith("https://")):
+        trusted = origin == config.ai_trusted_origin if config.ai_trusted_origin else local_origin(origin)
+        if not trusted:
             raise DomainError(403, "VOICE_ORIGIN_DENIED", "Voice access is restricted to the approved origin.")
         secret = config.ai_invite_code.get_secret_value().strip()
-        if not compare_digest(invite.encode("utf-8"), secret.encode("utf-8")):
-            raise DomainError(403, "VOICE_INVITE_REQUIRED", "Enter a valid voice access code or use text.")
+        if len(invite) <= 256 and compare_digest(invite.encode("utf-8"), secret.encode("utf-8")):
+            return
+        now = monotonic()
+        while self.failed_invites and self.failed_invites[0] <= now - 60:
+            self.failed_invites.popleft()
+        if len(self.failed_invites) >= 12:
+            retry = max(1, ceil(self.failed_invites[0] + 60 - now))
+            raise DomainError(429, "VOICE_INVITE_RATE_LIMIT", "Too many invalid access codes. Wait or use text.",
+                              {"Retry-After": str(retry)})
+        self.failed_invites.append(now)
+        raise DomainError(403, "VOICE_INVITE_REQUIRED", "Enter a valid voice access code or use text.")
 
     async def context(self, scope: VoiceScope, token: str | None) -> tuple[str, datetime | None]:
         if scope.code is None:
             if token is not None:
                 raise invalid_capability()
-            return next(iter(self.sessions.packs), ""), None
+            return "", None
         if token is None:
             raise invalid_capability()
         if scope.purpose == "STUDENT_ANSWER":
@@ -140,10 +153,14 @@ class VoiceService:
         budget_time = self.timeout(deadline)
         self.budget.reserve()
         pack = self.sessions.packs.get(topic)
-        vocabulary = ", ".join(pack.speech_terms)[:240] if pack else ""
+        terms = pack.speech_terms if pack else dict.fromkeys(
+            term for topic_pack in self.sessions.packs.values() for term in topic_pack.speech_terms
+        )
+        vocabulary = ", ".join(terms)[:240]
         try:
             async with asyncio.timeout(budget_time):
-                result = await self.provider.transcribe(
+                provider = self.tamil_provider if self.tamil_provider and scope.language in {"ta", "tanglish"} else self.provider
+                result = await provider.transcribe(
                     audio, language=scope.language if scope.language in MONOLINGUAL else None,
                     vocabulary=vocabulary, timeout=budget_time,
                 )

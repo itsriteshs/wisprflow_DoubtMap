@@ -35,14 +35,14 @@ export function SystemStatus() {
   const [health, capabilities] = checks ?? [];
 
   return (
-    <section aria-labelledby="system-status" className="mt-8 rounded-xl border border-slate-200 bg-white p-5">
+    <section aria-labelledby="system-status" className="system-status">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="system-status" className="text-lg font-semibold">System status</h2>
         <button
           type="button"
           disabled={!checks}
           onClick={() => { setChecks(null); setAttempt((previous) => previous + 1); }}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium disabled:opacity-50"
+          className="button-secondary"
         >
           Check again
         </button>
@@ -70,7 +70,7 @@ export function SystemStatus() {
                 <div><dt className="inline font-semibold">Read-aloud</dt>{" "}
                   <dd className="inline">Device-dependent</dd></div>
                 <div><dt className="inline font-semibold">Classroom workflows</dt>{" "}
-                  <dd className="inline">Session setup and joining are available. Voice checks require access. Diagnostic questions are pending.</dd></div>
+                  <dd className="inline">Voice requires an access code. Classroom checks also accept text.</dd></div>
               </>
             ) : (
               <div><dt className="inline font-semibold">Provider status</dt>{" "}

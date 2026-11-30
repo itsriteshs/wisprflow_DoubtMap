@@ -25,6 +25,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-doubtmap_local_only}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_STT_MODEL: ${GROQ_STT_MODEL:-whisper-large-v3-turbo}
+      GROQ_STT_TAMIL_MODEL: ${GROQ_STT_TAMIL_MODEL:-}
       GROQ_LLM_MODEL: ${GROQ_LLM_MODEL:-openai/gpt-oss-20b}
       AI_ENABLED: ${AI_ENABLED:-false}
       PUBLIC_AI_ENABLED: ${PUBLIC_AI_ENABLED:-false}

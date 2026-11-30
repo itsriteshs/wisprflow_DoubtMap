@@ -99,3 +99,14 @@ test("proxy preserves a redirect status without following or exposing its Locati
     assert.deepEqual(paths, ["/api/v1/topics"]);
   });
 });
+
+test("invite-bearing inference rejects mismatched authority before reaching the backend", async () => {
+  for (const path of ["/voice/transcribe", "/teacher/intent", "/sessions/ROOMCODE/rounds/test/assignments/answer-id/answer"]) {
+    const request = new Request(`https://class.example/api/v1${path}`, {
+      method: "POST", headers: { origin: "http://localhost:3000", "x-voice-invite": "test-only" },
+    });
+    const response = await proxyApi(request);
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error.code, "VOICE_ORIGIN_DENIED");
+  }
+});

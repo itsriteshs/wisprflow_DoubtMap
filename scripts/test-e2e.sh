@@ -12,13 +12,20 @@ finish() {
 }
 trap 'result=$?; finish || true; cleanup "$result"' EXIT
 
+set --
+if [ -n "${DOUBTMAP_SCREENSHOT_DIR:-}" ]; then
+  mkdir -p "$DOUBTMAP_SCREENSHOT_DIR"
+  screen_dir=$(cd "$DOUBTMAP_SCREENSHOT_DIR" && pwd)
+  set -- --env DOUBTMAP_SCREENSHOTS=/screens --mount "type=bind,source=$screen_dir,target=/screens"
+fi
+
 image=$(docker build --quiet tests/e2e)
 compose up -d --build --wait --wait-timeout 120
 # Share the frontend network namespace so Chromium uses the real app on a secure
 # localhost origin. The browser runner never receives the Docker socket.
 frontend=$(compose ps -q frontend)
 docker run --rm --init --ipc=host --name "$runner" --network "container:$frontend" \
-  --mount "type=bind,source=$control,target=/control" "$image" npm test -- sessions.spec.mjs voice-keyless.spec.mjs teacher-intent.spec.mjs diagnostic.spec.mjs classroom-intelligence.spec.mjs feedback-loop.spec.mjs &
+  --mount "type=bind,source=$control,target=/control" "$@" "$image" npm test -- sessions.spec.mjs voice-keyless.spec.mjs teacher-intent.spec.mjs diagnostic.spec.mjs classroom-intelligence.spec.mjs feedback-loop.spec.mjs &
 test_pid=$!
 
 while [ ! -f "$control/restart-requested" ] && kill -0 "$test_pid" 2>/dev/null; do sleep 1; done
@@ -56,4 +63,4 @@ DOUBTMAP_TEST_INVITE=$(docker run --rm --network none "$image" node -e \
 export DOUBTMAP_TEST_INVITE
 compose -f tests/e2e/voice-compose.yml up -d --build --wait --wait-timeout 120 backend
 docker run --rm --init --ipc=host --name "$runner" --network "container:$frontend" \
-  --env DOUBTMAP_TEST_INVITE "$image" npm test -- voice-fixture.spec.mjs teacher-intent.spec.mjs
+  --env DOUBTMAP_TEST_INVITE "$@" "$image" npm test -- voice-fixture.spec.mjs teacher-intent.spec.mjs

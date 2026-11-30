@@ -18,9 +18,9 @@ the learner negates or corrects the claim. Do not ask again merely to obtain ano
 A curated_signal, when present, is a prevalidated rule match. If it identifies a misconception
 explicitly affirmed on the latest follow-up, use that finding unless the learner negated or corrected it.
 Compare it with the approved rubric and latest turn. If initial_probe_required is
-true, only FOLLOWUP is appropriate while a neutral probe is available. An answer that mentions
-doubling and loss but omits threshold behavior is incomplete, even if both ideas are correct. Do not classify an initial claim
-that something happens until loss as exclusivity without clarification. Use FOLLOWUP for ambiguity
+true, only FOLLOWUP is appropriate while a neutral probe is available. An answer that omits
+part of the approved reasoning is incomplete. Treat an initial claim of exclusivity as ambiguous
+unless the approved criteria and exact evidence support it. Use FOLLOWUP for ambiguity
 when available. For FOLLOWUP select a supplied follow-up ID, return an empty evidence array, and use
 null followup_text and misconception_id. Keep rationale to one short sentence. Never invent
 questions, relationships, or evidence. When evidence is insufficient and no follow-up is available

@@ -106,7 +106,7 @@ def test_priority_components_and_coverage_override():
     mixed.pending = 2
     assert priority(mixed).score < 3 * (1 / 3) + 1.5 + 2 * (2 / 3) + 1.5
     assert priority(ConceptEvidence(understood=1, insufficient=4)).conflict == 0
-    pack = next(iter(load_topic_packs().values()))
+    pack = load_topic_packs()["tcp_congestion_control"]
     data = Investigation({"slow_start": mixed, "threshold": ConceptEvidence()}, 5, 0, set(), {first}, set())
     assert allocate(data, pack.questions, []).initial.concept_id == "threshold"
     data.concepts = {"slow_start": ConceptEvidence(assigned=6, understood=6)}

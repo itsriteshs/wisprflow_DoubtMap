@@ -53,9 +53,10 @@ function Invitation({ code }: { code: string }) {
   }
 
   return (
-    <section className={`${card} space-y-3`}>
+    <section className={`${card} join-ticket`}>
       <h2 className="text-xl font-semibold">Invite students</h2>
-      <p>Session code <strong data-testid="session-code" className="ml-2 font-mono text-xl tracking-wider">{code}</strong></p>
+      <p>Ask students to scan the QR code or enter the classroom code.</p>
+      <p className="text-sm font-semibold">Classroom code <strong data-testid="session-code" className="session-code block">{code}</strong></p>
       <canvas ref={canvas} role="img" hidden={!!qrError || !link} aria-label="Student joining QR code" />
       {link && (
         <>
@@ -234,19 +235,22 @@ export function TeacherLobby({ code }: { code: string }) {
   }
 
   return (
-    <Workspace title="Teacher session">
+    <Workspace title="Teacher session" variant="teacher">
       {!!error && !terminal && sample && <p role="status">Connection interrupted. Showing the last received session state.</p>}
       <SessionError error={error} retry={terminal ? undefined : refresh} />
       {!state && !error && <p role="status">Loading classroom session…</p>}
       {terminal && <Link href="/teacher/new" className="underline">Create an assessment</Link>}
       {sample && state && !terminal && (
         <>
-          <section className={`${card} space-y-4`}>
+          <div className="session-top">
+          {state.status !== "COMPLETE" && <Invitation code={code} />}
+          <section className={`${card} session-live space-y-4`}>
             <h2 className="text-xl font-semibold">{sample.data.approved_graph.title}</h2>
-            <p role="status" className="font-semibold">
+            <p role="status" className="status-chip font-semibold">
               {state.status === "LOBBY" ? "Lobby open" : state.status === "ACTIVE" ? "Assessment in progress" : "Assessment complete"}
             </p>
-            <p data-testid="participant-count">Participants joined <strong>{state.joined_count}</strong></p>
+            <p data-testid="participant-count">Participants joined <strong className="session-count block">{state.joined_count}</strong></p>
+            <p>{sample.data.approved_graph.concepts.filter((item) => (state.kind === "INITIAL" ? sample.data.approved_graph.objective_ids : state.focus_concept_ids).includes(item.id)).map((item) => item.label).join(" · ")}</p>
             {state.expected_size !== null && <p>Expected classroom size {state.expected_size}</p>}
             {state.kind === "REASSESS" && <p>Follow-up assessment · Round {state.number}</p>}
             <p>Assessment duration {state.duration_seconds} seconds</p>
@@ -271,7 +275,7 @@ export function TeacherLobby({ code }: { code: string }) {
               </div>
             )}
           </section>
-          {state.status !== "COMPLETE" && <Invitation code={code} />}
+          </div>
           {sample.data.parent_round_id && (
             <nav aria-label="Assessment round history" className="flex flex-wrap gap-2">
               <button className={secondary} type="button" aria-pressed={!reviewingHistory} disabled={planBusy}
@@ -375,7 +379,7 @@ export function TeacherLobby({ code }: { code: string }) {
               <SessionError error={planError} retry={() => { void requestPlan(minutes); }} />
               {planBusy && <p role="status">Preparing the teaching plan…</p>}
               {plan && (
-                <div className="space-y-3" aria-label="Teaching plan">
+                <div className="space-y-3" role="region" aria-label="Teaching plan">
                   <h3 className="font-semibold">{plan.minutes}-minute teaching plan</h3>
                   <SpeechOutput language="en" text={plan.steps.length
                     ? `${plan.steps[0].affected_count} assessed participants support the first recommended review. ${plan.steps[0].explanation}`

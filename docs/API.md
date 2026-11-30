@@ -5,7 +5,7 @@ All browser requests relative `/api/v1`; FastAPI generates OpenAPI and frontend 
 ## Shared types
 - `TopicSummary {id,title,description,version,concepts:[{id,label}]}`; `TopicPack` includes approved edges, rubrics and intervention references. Student must not receive rubrics or answer keys.
 - `RoundState {round_id, number,kind,status,started_at,deadline_at,duration_seconds,server_now,focus_concept_ids,joined_count,completed_count,expected_size?,version}`. No teacher-only aggregates on student responses.
-- `AssignmentView {assignment_id,concept_id,question_text,question_id,followup_count,turn_index,status,deadline_at,server_now,language}`; no diagnoses/answer keys in student API. Follow-up question id may be derived server ID; base question ID immutable.
+- `AssignmentView {assignment_id,concept_id,question_text,question_id,followup_count,turn_index,status,deadline_at,server_now,language}`; no diagnoses/answer keys in student API. Assignment views also include optional `question_language` for the question text and read-aloud. The existing `language` field remains the student’s response preference. Follow-up question id may be derived server ID; base question ID immutable.
 - `InputMode`: VOICE or TEXT; `TranscriptStatus`: CONFIRMED, EDITED, UNCERTAIN (uncertain must clarify or insufficient, not scored).
 - `ProviderStatus {stt:AVAILABLE|KEY_NOT_SET|DISABLED|UNAVAILABLE,reasoner:...,tts:CLIENT_DEPENDENT,mode:FULL|KEYLESS|DEGRADED}`. AVAILABLE = configured, not guarantee provider reachability; expose actual failures separately.
 

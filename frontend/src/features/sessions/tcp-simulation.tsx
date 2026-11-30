@@ -69,8 +69,8 @@ export function TcpSimulation({ config, dashboard, focus, disabled, onUpdate, on
             <Tooltip />
             <Legend verticalAlign="top" />
             <ReferenceLine y={config.threshold} stroke="#64748b" strokeDasharray="5 5" />
-            <Line dataKey="correct" name="Correct behavior" stroke="#047857" strokeWidth={3} isAnimationActive={false} />
-            {config.show_misconception && <Line dataKey="incorrect" name="Incorrect behavior" stroke="#b45309"
+            <Line dataKey="correct" name="Correct behavior" stroke="#05465d" strokeWidth={3} isAnimationActive={false} />
+            {config.show_misconception && <Line dataKey="incorrect" name="Incorrect behavior" stroke="#a05917"
               strokeDasharray="6 4" strokeWidth={2} isAnimationActive={false} />}
           </LineChart>
         </ResponsiveContainer>

@@ -2,7 +2,7 @@
   "id": "tcp_congestion_control",
   "title": "TCP congestion control",
   "description": "How TCP adjusts its congestion window as it probes for capacity and responds to loss.",
-  "version": 3,
+  "version": 4,
   "concepts": [
     {
       "id": "cwnd",
@@ -303,7 +303,11 @@
       "concept_id": "cwnd",
       "kind": "INITIAL",
       "text_by_language": {
-        "en": "What is the sender's congestion window used for?"
+        "en": "What is the sender's congestion window used for?",
+        "hi": "भेजने वाला congestion window का उपयोग किस लिए करता है?",
+        "ta": "அனுப்புநர் congestion window-ஐ எதற்குப் பயன்படுத்துகிறார்?",
+        "hinglish": "Sender congestion window ka use kis liye karta hai?",
+        "tanglish": "Sender congestion window-ai edharku use seigirar?"
       },
       "rubric": [
         "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
@@ -322,7 +326,11 @@
       "concept_id": "cwnd",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "Would a change in network conditions affect cwnd if the receiver keeps advertising the same window?"
+        "en": "Would a change in network conditions affect cwnd if the receiver keeps advertising the same window?",
+        "hi": "अगर रिसीवर उसी विंडो की सूचना देता रहे, तो क्या नेटवर्क की स्थिति बदलने से cwnd बदल सकता है?",
+        "ta": "பெறுநர் அதே window அளவை அறிவித்தாலும், வலையமைப்பின் நிலை மாறினால் cwnd மாறுமா?",
+        "hinglish": "Receiver wahi window advertise karta rahe, to network conditions badalne par cwnd badal sakta hai?",
+        "tanglish": "Receiver adhe window-ai advertise panninaalum, network nilai maarinaal cwnd maarumaa?"
       },
       "rubric": [
         "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
@@ -338,7 +346,11 @@
       "concept_id": "cwnd",
       "kind": "REASSESS",
       "text_by_language": {
-        "en": "A receiver advertises plenty of space. What sender limit could still fall during congestion?"
+        "en": "A receiver advertises plenty of space. What sender limit could still fall during congestion?",
+        "hi": "रिसीवर बताता है कि उसके पास बहुत जगह है। नेटवर्क में भीड़ होने पर भेजने वाले की कौन-सी सीमा फिर भी घट सकती है?",
+        "ta": "பெறுநரிடம் நிறைய இடம் உள்ளது. வலையமைப்பில் நெரிசல் ஏற்பட்டால் அனுப்புநரின் எந்த வரம்பு குறையலாம்?",
+        "hinglish": "Receiver kaafi space advertise karta hai. Congestion ke waqt sender ki kaunsi limit phir bhi ghat sakti hai?",
+        "tanglish": "Receiver niraiya space irukku endru solgiraar. Congestion vandhaal sender-oda endha limit kuraiyalaam?"
       },
       "rubric": [
         "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
@@ -355,7 +367,10 @@
       "kind": "INITIAL",
       "text_by_language": {
         "en": "What role does ssthresh play in choosing a growth pattern?",
-        "tanglish": "Cwnd eppadi valaranum enbadhai ssthresh eppadi decide pannum?"
+        "tanglish": "Growth pattern-ai theermaanikka ssthresh enna pangaatrugiradhu?",
+        "hi": "बढ़ने का तरीका तय करने में ssthresh की क्या भूमिका है?",
+        "ta": "வளர்ச்சி முறையைத் தேர்வு செய்வதில் ssthresh என்ன பங்கு வகிக்கிறது?",
+        "hinglish": "Growth ka pattern choose karne mein ssthresh ka kya role hai?"
       },
       "rubric": [
         "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
@@ -376,7 +391,10 @@
       "kind": "FOLLOWUP",
       "text_by_language": {
         "en": "If the sender reaches a threshold of 16 with no packet loss, what can happen to cwnd afterward?",
-        "tanglish": "Packet loss illama cwnd ssthresh 16-a reach panna, adhukku appuram enna nadakkum?"
+        "tanglish": "Packet loss illaamal window 16 threshold-ai adaindhaal, adharku piragu cwnd enna aagalaam?",
+        "hi": "अगर बिना पैकेट खोए विंडो 16 की सीमा तक पहुँच जाए, तो उसके बाद cwnd के साथ क्या हो सकता है?",
+        "ta": "எந்த packet-உம் இழக்காமல் window 16 என்ற threshold-ஐ அடைந்தால், அடுத்து cwnd என்ன ஆகலாம்?",
+        "hinglish": "Koi packet lose kiye bina window threshold 16 tak pahunch jaaye, to uske baad cwnd ka kya ho sakta hai?"
       },
       "rubric": [
         "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
@@ -393,7 +411,11 @@
       "concept_id": "threshold",
       "kind": "REASSESS",
       "text_by_language": {
-        "en": "Suppose cwnd and ssthresh both equal 8. Describe the following growth without loss."
+        "en": "Suppose cwnd and ssthresh both equal 8. Describe the following growth without loss.",
+        "hi": "मान लें कि cwnd और ssthresh दोनों 8 हैं। बिना पैकेट खोए इसके बाद बढ़ने का तरीका समझाइए।",
+        "ta": "cwnd மற்றும் ssthresh இரண்டும் 8 என வைத்துக்கொள்ளுங்கள். Packet இழப்பு இல்லாமல் அடுத்த வளர்ச்சியை விளக்குங்கள்.",
+        "hinglish": "Maan lo cwnd aur ssthresh dono 8 hain. Bina packet loss ke aage ki growth samjhao.",
+        "tanglish": "cwnd-um ssthresh-um 8 endru vaithukkonga. Packet loss illaamal adutha growth-ai vilakkunga."
       },
       "rubric": [
         "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
@@ -411,7 +433,10 @@
       "kind": "INITIAL",
       "text_by_language": {
         "en": "How does cwnd usually change in slow start, and what can end that growth pattern?",
-        "tanglish": "Slow start-la cwnd eppadi maarum? Andha growth pattern eppo maarum?"
+        "tanglish": "Slow start-la cwnd vazhakkama eppadi maarum? Andha growth pattern eppodhu mudiyalaam?",
+        "hi": "Slow start में cwnd आमतौर पर कैसे बदलता है और यह बढ़ने का तरीका कब बदल सकता है?",
+        "ta": "Slow start-இல் cwnd பொதுவாக எப்படி மாறும்? அந்த வளர்ச்சி முறை எப்போது முடிவடையலாம்?",
+        "hinglish": "Slow start mein cwnd aam taur par kaise badalta hai, aur yeh growth pattern kab khatam ho sakta hai?"
       },
       "rubric": [
         "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
@@ -432,7 +457,10 @@
       "kind": "FOLLOWUP",
       "text_by_language": {
         "en": "The window has reached ssthresh without loss. Predict the growth over the next round trip.",
-        "tanglish": "Packet loss illama cwnd ssthresh-a reach panna, adutha RTT-la eppadi maarum?"
+        "tanglish": "Packet loss illaamal window ssthresh-ai adaindhuvittadhu. Adutha round trip-la growth eppadi irukkum?",
+        "hi": "बिना पैकेट खोए विंडो ssthresh तक पहुँच गई है। अगले राउंड ट्रिप में इसकी वृद्धि कैसी होगी?",
+        "ta": "Packet இழப்பு இல்லாமல் window ssthresh-ஐ அடைந்துவிட்டது. அடுத்த round trip-இல் வளர்ச்சி எப்படி இருக்கும்?",
+        "hinglish": "Bina packet loss ke window ssthresh tak pahunch gayi. Agle round trip mein growth kaisi hogi?"
       },
       "rubric": [
         "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
@@ -449,7 +477,11 @@
       "concept_id": "slow_start",
       "kind": "REASSESS",
       "text_by_language": {
-        "en": "Start with cwnd 2 and ssthresh 8. Explain the window changes through three loss-free round trips."
+        "en": "Start with cwnd 2 and ssthresh 8. Explain the window changes through three loss-free round trips.",
+        "hi": "cwnd 2 और ssthresh 8 से शुरू करें। बिना किसी पैकेट के नुकसान के अगले तीन राउंड ट्रिप में विंडो कैसे बदलेगी?",
+        "ta": "cwnd 2, ssthresh 8 எனத் தொடங்குங்கள். Packet இழப்பு இல்லாத மூன்று round trip-களில் window எப்படி மாறும்?",
+        "hinglish": "cwnd 2 aur ssthresh 8 se start karo. Bina packet loss ke agle teen round trips mein window kaise badlegi?",
+        "tanglish": "cwnd 2, ssthresh 8-la start pannunga. Packet loss illaadha moonu round trip-la window eppadi maarum?"
       },
       "rubric": [
         "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
@@ -466,7 +498,11 @@
       "concept_id": "loss",
       "kind": "INITIAL",
       "text_by_language": {
-        "en": "What might a sender infer when it detects a missing packet?"
+        "en": "What might a sender infer when it detects a missing packet?",
+        "hi": "एक पैकेट गायब मिलने पर भेजने वाला क्या अनुमान लगा सकता है?",
+        "ta": "ஒரு packet கிடைக்கவில்லை என்றால் அனுப்புநர் என்ன ஊகிக்கலாம்?",
+        "hinglish": "Ek packet missing mile to sender kya infer kar sakta hai?",
+        "tanglish": "Oru packet missing-na sender enna purindhukollalaam?"
       },
       "rubric": [
         "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
@@ -485,7 +521,11 @@
       "concept_id": "loss",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "Could a packet be lost while the receiver still has available buffer space?"
+        "en": "Could a packet be lost while the receiver still has available buffer space?",
+        "hi": "क्या रिसीवर के बफ़र में जगह होने पर भी कोई पैकेट खो सकता है?",
+        "ta": "பெறுநரின் buffer-இல் இடம் இருந்தாலும் ஒரு packet இழக்கப்படுமா?",
+        "hinglish": "Receiver ke buffer mein jagah ho tab bhi packet lose ho sakta hai?",
+        "tanglish": "Receiver buffer-la space irundhaalum packet loss aagumaa?"
       },
       "rubric": [
         "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
@@ -501,7 +541,11 @@
       "concept_id": "loss",
       "kind": "REASSESS",
       "text_by_language": {
-        "en": "A router queue drops packets while the receiver has space. How might the sender interpret the loss?"
+        "en": "A router queue drops packets while the receiver has space. How might the sender interpret the loss?",
+        "hi": "रिसीवर के पास जगह है, लेकिन राउटर की कतार पैकेट गिरा देती है। भेजने वाला इस नुकसान को कैसे समझ सकता है?",
+        "ta": "பெறுநரிடம் இடம் உள்ளது, ஆனால் router queue packet-களைத் தவறவிடுகிறது. இந்த இழப்பை அனுப்புநர் எப்படி புரிந்துகொள்ளலாம்?",
+        "hinglish": "Receiver ke paas space hai, lekin router queue packets drop karti hai. Sender is loss ko kaise samajh sakta hai?",
+        "tanglish": "Receiver-kitta space irukku, aana router queue packets-ai drop seigiradhu. Sender indha loss-ai eppadi purindhukollalaam?"
       },
       "rubric": [
         "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
@@ -517,7 +561,11 @@
       "concept_id": "avoidance",
       "kind": "INITIAL",
       "text_by_language": {
-        "en": "Describe how cwnd grows during congestion avoidance."
+        "en": "Describe how cwnd grows during congestion avoidance.",
+        "hi": "Congestion avoidance में cwnd कैसे बढ़ता है?",
+        "ta": "Congestion avoidance-இல் cwnd எப்படி வளரும்?",
+        "hinglish": "Congestion avoidance mein cwnd kaise grow karta hai?",
+        "tanglish": "Congestion avoidance-la cwnd eppadi valarum?"
       },
       "rubric": [
         "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."
@@ -536,7 +584,11 @@
       "concept_id": "avoidance",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "With cwnd 16 already above the threshold, what would you expect after a round trip in the no-loss model?"
+        "en": "With cwnd 16 already above the threshold, what would you expect after a round trip in the no-loss model?",
+        "hi": "cwnd 16 है और पहले से सीमा से ऊपर है। बिना पैकेट खोए एक राउंड ट्रिप के बाद आप क्या अपेक्षा करेंगे?",
+        "ta": "cwnd 16 ஆக உள்ளது; அது ஏற்கெனவே threshold-க்கு மேல். Packet இழப்பு இல்லாமல் ஒரு round trip-க்குப் பிறகு என்ன எதிர்பார்ப்பீர்கள்?",
+        "hinglish": "cwnd 16 hai aur threshold se upar hai. No-loss model mein ek round trip ke baad kya expect karoge?",
+        "tanglish": "cwnd 16, threshold-kku mela irukku. Packet loss illaadha model-la oru round trip-kku piragu enna ethirpaarppeenga?"
       },
       "rubric": [
         "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."
@@ -552,7 +604,11 @@
       "concept_id": "avoidance",
       "kind": "REASSESS",
       "text_by_language": {
-        "en": "Start at cwnd 10 with a threshold of 8. Describe the trend across the next few round trips."
+        "en": "Start at cwnd 10 with a threshold of 8. Describe the trend across the next few round trips.",
+        "hi": "cwnd 10 और सीमा 8 से शुरू करें। अगले कुछ राउंड ट्रिप में बदलाव कैसा होगा?",
+        "ta": "cwnd 10, threshold 8 எனத் தொடங்குங்கள். அடுத்த சில round trip-களில் வளர்ச்சியின் போக்கு எப்படி இருக்கும்?",
+        "hinglish": "cwnd 10 aur threshold 8 se start karo. Agle kuch round trips mein trend kaisa hoga?",
+        "tanglish": "cwnd 10, threshold 8-la start pannunga. Adutha sila round trip-la trend eppadi irukkum?"
       },
       "rubric": [
         "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."
@@ -568,7 +624,11 @@
       "concept_id": "slow_start",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "How would the next two round trips compare after reaching the threshold without packet loss?"
+        "en": "How would the next two round trips compare after reaching the threshold without packet loss?",
+        "hi": "बिना पैकेट खोए सीमा तक पहुँचने के बाद अगले दो राउंड ट्रिप की तुलना कैसे करेंगे?",
+        "ta": "Packet இழப்பு இல்லாமல் threshold-ஐ அடைந்த பின் அடுத்த இரண்டு round trip-களை எப்படி ஒப்பிடுவீர்கள்?",
+        "hinglish": "Packet loss ke bina threshold tak pahunchne ke baad agle do round trips ko kaise compare karoge?",
+        "tanglish": "Packet loss illaamal threshold-ai adaindha piragu, adutha rendu round trip-ai eppadi compare pannuveenga?"
       },
       "rubric": [
         "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
@@ -585,7 +645,11 @@
       "concept_id": "threshold",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "Compare what the sender might do just below and just above the threshold without loss."
+        "en": "Compare what the sender might do just below and just above the threshold without loss.",
+        "hi": "बिना पैकेट खोए सीमा के ठीक नीचे और ठीक ऊपर भेजने वाला क्या कर सकता है? तुलना कीजिए।",
+        "ta": "Packet இழப்பு இல்லாமல் threshold-க்குச் சற்று கீழேயும் சற்று மேலேயும் அனுப்புநர் என்ன செய்யலாம்? ஒப்பிடுங்கள்.",
+        "hinglish": "Bina packet loss ke threshold ke just neeche aur just upar sender kya kar sakta hai? Compare karo.",
+        "tanglish": "Packet loss illaamal threshold-kku konjam keezheyum meleyum sender enna pannalaam? Compare pannunga."
       },
       "rubric": [
         "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
@@ -602,7 +666,11 @@
       "concept_id": "cwnd",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "If the network becomes congested while the receiver still has room, what can change at the sender?"
+        "en": "If the network becomes congested while the receiver still has room, what can change at the sender?",
+        "hi": "अगर रिसीवर के पास जगह है लेकिन नेटवर्क में भीड़ बढ़ती है, तो भेजने वाले के यहाँ क्या बदल सकता है?",
+        "ta": "பெறுநரிடம் இடமிருந்தாலும் வலையமைப்பில் நெரிசல் ஏற்பட்டால் அனுப்புநரிடம் என்ன மாறலாம்?",
+        "hinglish": "Receiver ke paas jagah ho par network congested ho jaaye, to sender par kya change ho sakta hai?",
+        "tanglish": "Receiver-kitta space irundhaalum network congested aanaal sender pakkathil enna maaralaam?"
       },
       "rubric": [
         "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
@@ -618,7 +686,11 @@
       "concept_id": "loss",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "Compare a full router queue and an empty router queue. What might the sender learn from a lost packet?"
+        "en": "Compare a full router queue and an empty router queue. What might the sender learn from a lost packet?",
+        "hi": "राउटर की भरी और खाली कतार की तुलना करें। खोए हुए पैकेट से भेजने वाला क्या समझ सकता है?",
+        "ta": "நிரம்பிய router queue-ஐ காலியான queue-உடன் ஒப்பிடுங்கள். இழந்த packet மூலம் அனுப்புநர் என்ன அறியலாம்?",
+        "hinglish": "Full aur empty router queues compare karo. Lost packet se sender kya jaan sakta hai?",
+        "tanglish": "Full router queue-vai empty queue-oda compare pannunga. Lost packet-la irundhu sender enna ariyalaam?"
       },
       "rubric": [
         "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
@@ -634,7 +706,11 @@
       "concept_id": "avoidance",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "Compare the change in cwnd over two round trips once it is above the threshold."
+        "en": "Compare the change in cwnd over two round trips once it is above the threshold.",
+        "hi": "सीमा से ऊपर पहुँचने के बाद दो राउंड ट्रिप में cwnd में होने वाले बदलाव की तुलना करें।",
+        "ta": "Threshold-க்கு மேலே சென்ற பிறகு இரண்டு round trip-களில் cwnd மாற்றத்தை ஒப்பிடுங்கள்.",
+        "hinglish": "Threshold se upar aane ke baad do round trips mein cwnd ka change compare karo.",
+        "tanglish": "Threshold-kku mela pona piragu rendu round trip-la cwnd change-ai compare pannunga."
       },
       "rubric": [
         "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."

@@ -53,10 +53,31 @@ async function readBody(request: Request): Promise<ArrayBuffer | undefined> {
   return body.buffer;
 }
 
+function isInferencePath(path: string): boolean {
+  return path === "/api/v1/voice/transcribe" || path === "/api/v1/teacher/intent"
+    || /^\/api\/v1\/sessions\/[^/]+\/rounds\/[^/]+\/assignments\/[^/]+\/answer$/.test(path);
+}
+
+function sameAuthority(request: Request, incoming: URL): boolean {
+  try {
+    const header = request.headers.get("origin");
+    if (!header) return false;
+    const origin = new URL(header);
+    return origin.origin === header && origin.host === (request.headers.get("host") ?? incoming.host);
+  } catch {
+    return false;
+  }
+}
+
 export async function proxyApi(request: Request): Promise<Response> {
   const incoming = new URL(request.url);
   if (!incoming.pathname.startsWith("/api/v1/")) {
     return proxyError(404, "NOT_FOUND", "This endpoint was not found.");
+  }
+
+  const inference = isInferencePath(incoming.pathname);
+  if (inference && request.headers.has("x-voice-invite") && !sameAuthority(request, incoming)) {
+    return proxyError(403, "VOICE_ORIGIN_DENIED", "Voice requests must come from the classroom site.");
   }
 
   let body: ArrayBuffer | undefined;
@@ -75,10 +96,7 @@ export async function proxyApi(request: Request): Promise<Response> {
 
     const response = await fetch(upstream, {
       method: request.method,
-      headers: selectHeaders(request.headers, (["/api/v1/voice/transcribe", "/api/v1/teacher/intent"].includes(incoming.pathname)
-        || /^\/api\/v1\/sessions\/[^/]+\/rounds\/[^/]+\/assignments\/[^/]+\/answer$/.test(incoming.pathname))
-        ? [...requestHeaders, "origin", "x-voice-invite"]
-        : requestHeaders),
+      headers: selectHeaders(request.headers, inference ? [...requestHeaders, "origin", "x-voice-invite"] : requestHeaders),
       body,
       cache: "no-store",
       redirect: "manual",

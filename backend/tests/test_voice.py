@@ -215,13 +215,50 @@ def test_provider_access_guards(setup, mode, status, code):
     assert not provider.calls
 
 
-def test_public_flag_still_requires_invite_and_https(setup):
+def test_public_flag_cannot_enable_provider_calls_from_an_external_origin(setup):
     client, service, provider, headers = setup
     service.config.public_ai_enabled = True
     assert upload(client, {**headers, "Origin": "http://public.example.invalid"}).status_code == 403
     assert upload(client, {"Origin": "https://public.example.invalid"}).status_code == 403
-    assert upload(client, {**headers, "Origin": "https://public.example.invalid"}).status_code == 200
+    assert upload(client, {**headers, "Origin": "https://public.example.invalid"}).status_code == 403
+    assert not provider.calls
+
+
+def test_hosted_origin_is_exact_and_still_requires_the_private_invite(setup):
+    client, service, provider, headers = setup
+    service.config.ai_trusted_origin = "https://class.up.railway.app"
+    origin = service.config.ai_trusted_origin
+    assert service.config.public_ai_enabled is False
+    for foreign in ("http://localhost:3000", origin + ".invalid", "http://class.up.railway.app", origin + "/join"):
+        assert upload(client, {**headers, "Origin": foreign}).status_code == 403
+    assert upload(client, {"Origin": origin}).status_code == 403
+    assert not provider.calls and not service.budget.per_day
+    assert upload(client, {**headers, "Origin": origin}).status_code == 200
     assert len(provider.calls) == 1
+
+
+def test_invite_failures_are_limited_without_spending_provider_quota(setup):
+    client, service, provider, headers = setup
+    wrong = {**headers, "X-Voice-Invite": "wrong"}
+    for _ in range(12):
+        assert upload(client, wrong).status_code == 403
+    limited = upload(client, wrong)
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "VOICE_INVITE_RATE_LIMIT"
+    assert int(limited.headers["Retry-After"]) >= 1
+    assert not provider.calls and not service.budget.per_day
+    assert upload(client, headers).status_code == 200
+    assert len(provider.calls) == 1
+
+
+def test_optional_tamil_model_preserves_default_and_language_hint(setup):
+    client, service, primary, headers = setup
+    alternate = type(primary)()
+    service.tamil_provider = alternate
+    for language in ("en", "hi", "ta", "hinglish", "tanglish"):
+        assert upload(client, headers, language=language).status_code == 200
+    assert [call[1] for call in primary.calls] == ["en", "hi", None]
+    assert [call[1] for call in alternate.calls] == ["ta", None]
 
 
 def test_scope_uses_existing_session_capabilities_and_deadline(setup):

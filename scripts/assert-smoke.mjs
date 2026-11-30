@@ -12,6 +12,9 @@ async function request(path, status, options) {
 
 const health = await request("health", 200, { headers: { "X-Request-ID": "compose-smoke" } });
 assert.equal(health.headers.get("x-request-id"), "compose-smoke");
+assert.equal(health.headers.get("x-content-type-options"), "nosniff");
+assert.equal(health.headers.get("referrer-policy"), "no-referrer");
+assert.match(health.headers.get("permissions-policy") ?? "", /microphone=\(self\)/);
 assert.deepEqual(await health.json(), { status: "ok", db: "ok" });
 
 const capabilities = await request("capabilities", 200).then((response) => response.json());
@@ -29,9 +32,9 @@ assert.deepEqual(capabilities, {
 });
 
 const topics = await request("topics", 200).then((response) => response.json());
-assert.equal(topics.length, 1);
-assert.equal(topics[0].title, "TCP congestion control");
-assert.equal(topics[0].concepts.length, 5);
+assert.deepEqual(topics.map(({ id }) => id).sort(), ["newton_laws_of_motion", "tcp_congestion_control"]);
+assert.equal(topics.find(({ id }) => id === "tcp_congestion_control").title, "TCP congestion control");
+assert.ok(topics.every(({ concepts }) => concepts.length === 5));
 
 const missing = await request("phase-00-missing", 404);
 const error = await missing.json();

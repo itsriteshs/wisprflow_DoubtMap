@@ -26,7 +26,7 @@ export function JoinByCode() {
   }
 
   return (
-    <Workspace title="Join a session">
+    <Workspace title="Join your class" variant="join">
       <form onSubmit={continueWithCode} className={`${card} space-y-4`}>
         <p>Enter the code from your teacher or open their joining link.</p>
         <div className="space-y-1">
@@ -35,7 +35,7 @@ export function JoinByCode() {
             className={field} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={16} required />
         </div>
         <SessionError error={error} />
-        <button type="submit" className={primary}>Continue</button>
+        <button type="submit" className="button-blue w-full">Continue</button>
       </form>
     </Workspace>
   );
@@ -105,7 +105,7 @@ export function StudentEntry({ code }: { code: string }) {
   }
 
   return (
-    <Workspace title="Student session">
+    <Workspace title={joined ? "Understanding check" : "Join your class"} variant={joined ? "student" : "join"}>
       <p>Session code <strong className="font-mono">{code}</strong></p>
       {checking && <p role="status">Loading session…</p>}
       {token && !unknownCredential && (
@@ -147,20 +147,20 @@ export function StudentEntry({ code }: { code: string }) {
       )}
       {(!token || unknownCredential) && !joined && (
         <form onSubmit={join} className={`${card} space-y-4`}>
-          <p>Participation is voluntary. Classroom understanding checks use student responses. No personal names are needed, and you can skip participation. Recording is optional. If you record, audio is sent to Groq for transcription. Confirmed responses may be checked by Groq and stored as classroom evidence.</p>
+          <p>Participation is voluntary. You can join without a name or account. If you choose to record, Groq transcribes the clip. Confirmed responses may be checked by Groq and stored as classroom evidence.</p>
           <div className="space-y-1">
             <label className="font-semibold" htmlFor="language">Language preference</label>
             <select id="language" className={field} value={language} onChange={(event) => setLanguage(event.target.value as Language)}>
               {Object.entries(languages).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </div>
-          <label className="flex gap-2">
+          <label className="choice-row flex items-start gap-2">
             <input type="checkbox" required checked={consent} onChange={(event) => setConsent(event.target.checked)} />
             I agree to join this classroom understanding check.
           </label>
           <SessionError error={joinError} />
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={primary} disabled={busy}>{busy ? "Joining…" : "Join assessment"}</button>
+            <button type="submit" className="button-blue w-full" disabled={busy}>{busy ? "Joining…" : "Join assessment"}</button>
             <Link href="/" className="text-sm underline">Skip participation</Link>
           </div>
         </form>

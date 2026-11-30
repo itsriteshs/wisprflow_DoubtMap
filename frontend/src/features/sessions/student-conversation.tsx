@@ -125,8 +125,11 @@ export function StudentConversation({ code, roundId, token, deadline }: {
       )}
       {assignment && (
         <>
-          <SpeechOutput text={assignment.question_text} language={assignment.language} />
-          <p className="text-sm">Confirm your response to submit it. A voice access code enables Groq checking. Without a code, responses use basic checking.</p>
+          {assignment.question_language && assignment.question_language !== assignment.language && (
+            <p className="voice-note">This question is available in English. You can answer in your preferred language.</p>
+          )}
+          <SpeechOutput text={assignment.question_text} language={assignment.question_language ?? assignment.language} />
+          <p className="text-sm">Review your answer before you submit it.</p>
           <VoiceInput key={`${assignment.assignment_id}:${assignment.turn_index}`} initialInvite={invite}
             scope={{ purpose: "STUDENT_ANSWER", code, round_id: roundId, assignment_id: assignment.assignment_id,
               token, language: assignment.language }}

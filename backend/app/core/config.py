@@ -1,9 +1,13 @@
-from pydantic import PositiveInt, SecretStr
+from urllib.parse import urlsplit
+
+from pydantic import Field, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings
-from sqlalchemy import URL
+from sqlalchemy import URL, make_url
+from sqlalchemy.exc import ArgumentError
 
 
 class Settings(BaseSettings):
+    postgres_url: SecretStr = Field(default=SecretStr(""), validation_alias="DATABASE_URL")
     postgres_host: str = "db"
     postgres_db: str = "doubtmap"
     postgres_user: str = "doubtmap"
@@ -11,9 +15,11 @@ class Settings(BaseSettings):
 
     groq_api_key: SecretStr = SecretStr("")
     groq_stt_model: str = "whisper-large-v3-turbo"
+    groq_stt_tamil_model: str = ""
     groq_llm_model: str = "openai/gpt-oss-20b"
     ai_enabled: bool = False
     public_ai_enabled: bool = False
+    ai_trusted_origin: str = ""
     ai_invite_code: SecretStr = SecretStr("")
     ai_max_concurrent: PositiveInt = 2
     ai_max_requests_per_minute: PositiveInt = 15
@@ -21,8 +27,28 @@ class Settings(BaseSettings):
     ai_timeout_seconds: PositiveInt = 12
     data_retention_hours: PositiveInt = 24
 
+    @field_validator("ai_trusted_origin")
+    @classmethod
+    def validate_trusted_origin(cls, value: str) -> str:
+        if not value:
+            return value
+        parsed = urlsplit(value)
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                or value != f"https://{parsed.netloc}" or any(char.isspace() for char in value)):
+            raise ValueError("Set AI_TRUSTED_ORIGIN to one HTTPS origin without a path.")
+        return value
+
     @property
     def database_url(self) -> URL:
+        configured = self.postgres_url.get_secret_value()
+        if configured:
+            try:
+                url = make_url(configured)
+            except (ArgumentError, ValueError):
+                raise ValueError("DATABASE_URL must be a valid PostgreSQL connection URL.") from None
+            if url.drivername not in {"postgres", "postgresql", "postgresql+psycopg"} or not url.host or not url.database:
+                raise ValueError("DATABASE_URL must address a PostgreSQL host and database.")
+            return url.set(drivername="postgresql+psycopg")
         return URL.create(
             "postgresql+psycopg",
             username=self.postgres_user,

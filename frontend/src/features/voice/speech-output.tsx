@@ -14,7 +14,7 @@ export function SpeechOutput({ text, language }: { text: string; language: Langu
 
   useEffect(() => {
     const synth = window.speechSynthesis;
-    const refresh = () => setVoices(synth && "SpeechSynthesisUtterance" in window ? synth.getVoices() : []);
+    const refresh = () => setVoices(synth && "SpeechSynthesisUtterance" in window ? synth.getVoices().filter((voice) => voice.localService) : []);
     const stopped = () => {
       current.current = null;
       setPlaying(false);
@@ -29,7 +29,7 @@ export function SpeechOutput({ text, language }: { text: string; language: Langu
       if (current.current) stopSpeech();
       current.current = null;
     };
-  }, [text]);
+  }, [language, text]);
 
   function replay() {
     if (!voice) return;

@@ -8,7 +8,7 @@ compose up -d --build --wait --wait-timeout 90
 compose ps
 address=$(compose port frontend 3000)
 home=$(curl -fsS --max-time 15 "http://$address/")
-printf '%s' "$home" | grep -Eq '<h1[^>]*>DoubtMap</h1>'
+printf '%s' "$home" | grep -Fq '<title>DoubtMap</title>'
 printf '%s' "$home" | grep -Fq 'href="/teacher/new"'
 printf '%s' "$home" | grep -Fq 'href="/join"'
 printf '%s\n' "DoubtMap landing page verified at http://$address/"

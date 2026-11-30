@@ -13,3 +13,12 @@
 **/*.pem
 **/*.key
 **/.DS_Store
+**/*.wav
+**/*.mp3
+**/*.mp4
+**/*.m4a
+**/*.aiff
+**/*.ogg
+**/*.webm
+**/*.flac
+**/*.aac

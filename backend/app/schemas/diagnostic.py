@@ -26,6 +26,7 @@ class AssignmentView(BaseModel):
     deadline_at: datetime
     server_now: datetime
     language: Language
+    question_language: Language | None = None
 
 
 class NextAssignment(BaseModel):

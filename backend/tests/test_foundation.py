@@ -83,16 +83,33 @@ def test_database_url_preserves_password_characters():
     assert "test-only" not in str(config.database_url)
 
 
+@pytest.mark.parametrize("scheme", ["postgres", "postgresql", "postgresql+psycopg"])
+def test_railway_database_url_uses_psycopg_and_preserves_private_credentials(scheme):
+    cfg = Settings(DATABASE_URL=f"{scheme}://railway:fixture%40password@postgres.railway.internal:5432/railway")
+    url = cfg.database_url
+    assert url.drivername == "postgresql+psycopg" and url.host == "postgres.railway.internal"
+    assert url.port == 5432 and url.database == "railway" and url.password == "fixture@password"
+    assert "fixture@password" not in repr(cfg) and "fixture@password" not in str(url)
+
+
+def test_hosted_database_url_rejects_a_different_database_driver():
+    with pytest.raises(ValueError, match="PostgreSQL"):
+        _ = Settings(DATABASE_URL="sqlite:///irrelevant").database_url
+
+
 def test_topics_expose_only_public_summary(client):
     response = client.get("/api/v1/topics")
     assert response.status_code == 200
-    [topic] = response.json()
+    topics = {item["id"]: item for item in response.json()}
+    assert set(topics) == {"tcp_congestion_control", "newton_laws_of_motion"}
+    topic = topics["tcp_congestion_control"]
     assert set(topic) == {"id", "title", "description", "version", "concepts"}
     assert topic["id"] == "tcp_congestion_control"
     assert {concept["id"] for concept in topic["concepts"]} == {
         "cwnd", "threshold", "slow_start", "loss", "avoidance",
     }
-    assert all(set(concept) == {"id", "label"} for concept in topic["concepts"])
+    assert all(set(item) == set(topic) for item in topics.values())
+    assert all(set(concept) == {"id", "label"} for item in topics.values() for concept in item["concepts"])
 
     with pytest.raises(ValidationError, match="Concept IDs must be unique"):
         TopicSummary.model_validate({**topic, "concepts": topic["concepts"] * 2})

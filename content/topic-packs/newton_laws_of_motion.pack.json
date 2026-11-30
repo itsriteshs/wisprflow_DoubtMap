@@ -1,0 +1,667 @@
+{
+  "id": "newton_laws_of_motion",
+  "title": "Newton's laws of motion",
+  "version": 1,
+  "description": "Check reasoning about net force, inertia, acceleration, friction and interaction pairs.",
+  "source_refs": [
+    {
+      "id": "first_law",
+      "url": "https://openstax.org/books/university-physics-volume-1/pages/5-2-newtons-first-law"
+    },
+    {
+      "id": "second_law",
+      "url": "https://openstax.org/books/university-physics-volume-1/pages/5-3-newtons-second-law"
+    },
+    {
+      "id": "third_law",
+      "url": "https://openstax.org/books/university-physics-volume-1/pages/5-5-newtons-third-law"
+    },
+    {
+      "id": "friction",
+      "url": "https://openstax.org/books/university-physics-volume-1/pages/6-2-friction"
+    }
+  ],
+  "speech_terms": [
+    "Newton's laws",
+    "net force",
+    "inertia",
+    "friction",
+    "acceleration",
+    "constant velocity",
+    "action and reaction"
+  ],
+  "concepts": [
+    {
+      "id": "net_force",
+      "label": "Net force",
+      "description": "Add forces on the selected object as vectors. Zero net force means zero acceleration, which can coexist with motion.",
+      "required_reasoning": [
+        "Add forces on the selected object as vectors. Zero net force means zero acceleration, which can coexist with motion."
+      ],
+      "prerequisite_ids": [],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "zero net force"
+            ],
+            [
+              "constant velocity"
+            ]
+          ],
+          "unless": [
+            "constant velocity requires a nonzero net force",
+            "not true",
+            "never",
+            "would not"
+          ]
+        },
+        {
+          "all_of": [
+            [
+              "constant velocity requires a nonzero net force"
+            ]
+          ],
+          "unless": [
+            "does not",
+            "doesn't",
+            "no need",
+            "not true",
+            "is false"
+          ],
+          "misconception_id": "MOTION_REQUIRES_NET_FORCE"
+        }
+      ]
+    },
+    {
+      "id": "inertia",
+      "label": "Inertia",
+      "description": "With zero net force, an already moving object continues at constant speed in the same direction.",
+      "required_reasoning": [
+        "With zero net force, an already moving object continues at constant speed in the same direction."
+      ],
+      "prerequisite_ids": [
+        "net_force"
+      ],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "constant velocity"
+            ],
+            [
+              "zero net force"
+            ]
+          ],
+          "unless": [
+            "needs a continuous force to keep moving",
+            "not true",
+            "never",
+            "would not"
+          ]
+        },
+        {
+          "all_of": [
+            [
+              "needs a continuous force to keep moving"
+            ]
+          ],
+          "unless": [
+            "does not",
+            "doesn't",
+            "no need",
+            "not true",
+            "is false"
+          ],
+          "misconception_id": "CONTINUOUS_FORCE_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "friction",
+      "label": "Friction",
+      "description": "Sliding friction is a contact force opposing relative sliding. It can account for a sliding object slowing once a push ends.",
+      "required_reasoning": [
+        "Sliding friction is a contact force opposing relative sliding. It can account for a sliding object slowing once a push ends."
+      ],
+      "prerequisite_ids": [],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "friction"
+            ],
+            [
+              "opposes"
+            ]
+          ],
+          "unless": [
+            "friction is not a force",
+            "not true",
+            "never",
+            "would not"
+          ]
+        },
+        {
+          "all_of": [
+            [
+              "friction is not a force"
+            ]
+          ],
+          "unless": [
+            "does not",
+            "doesn't",
+            "no need",
+            "not true",
+            "is false"
+          ],
+          "misconception_id": "FRICTION_IS_NOT_A_FORCE"
+        }
+      ]
+    },
+    {
+      "id": "acceleration",
+      "label": "Acceleration",
+      "description": "For a fixed net force, acceleration is inversely proportional to mass. Twice the mass gives half the acceleration.",
+      "required_reasoning": [
+        "For a fixed net force, acceleration is inversely proportional to mass. Twice the mass gives half the acceleration."
+      ],
+      "prerequisite_ids": [
+        "net_force"
+      ],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "same net force"
+            ],
+            [
+              "smaller acceleration"
+            ]
+          ],
+          "unless": [
+            "the heavier cart accelerates more",
+            "not true",
+            "never",
+            "would not"
+          ]
+        },
+        {
+          "all_of": [
+            [
+              "the heavier cart accelerates more"
+            ]
+          ],
+          "unless": [
+            "does not",
+            "doesn't",
+            "no need",
+            "not true",
+            "is false"
+          ],
+          "misconception_id": "HEAVIER_ACCELERATES_MORE"
+        }
+      ]
+    },
+    {
+      "id": "force_pairs",
+      "label": "Action–reaction pairs",
+      "description": "The two forces in an interaction are equal and opposite and act on different objects. They do not cancel on either object alone.",
+      "required_reasoning": [
+        "The two forces in an interaction are equal and opposite and act on different objects. They do not cancel on either object alone."
+      ],
+      "prerequisite_ids": [
+        "net_force"
+      ],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "equal and opposite"
+            ],
+            [
+              "different objects"
+            ]
+          ],
+          "unless": [
+            "the two forces cancel on the same object",
+            "not true",
+            "never",
+            "would not"
+          ]
+        },
+        {
+          "all_of": [
+            [
+              "the two forces cancel on the same object"
+            ]
+          ],
+          "unless": [
+            "does not",
+            "doesn't",
+            "no need",
+            "not true",
+            "is false"
+          ],
+          "misconception_id": "ACTION_REACTION_CANCEL"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "net_force",
+      "to": "inertia",
+      "rationale": "Analyze the net force on a chosen object before interpreting its motion or interactions.",
+      "source_ref": "first_law"
+    },
+    {
+      "from": "net_force",
+      "to": "acceleration",
+      "rationale": "Analyze the net force on a chosen object before interpreting its motion or interactions.",
+      "source_ref": "second_law"
+    },
+    {
+      "from": "net_force",
+      "to": "force_pairs",
+      "rationale": "Analyze the net force on a chosen object before interpreting its motion or interactions.",
+      "source_ref": "third_law"
+    }
+  ],
+  "questions": [
+    {
+      "id": "net_force_initial",
+      "concept_id": "net_force",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "A cart is already rolling east. Two horizontal pulls of equal strength act in opposite directions. How will its motion change?"
+      },
+      "rubric": [
+        "Add forces on the selected object as vectors. Zero net force means zero acceleration, which can coexist with motion."
+      ],
+      "misconception_ids": [
+        "MOTION_REQUIRES_NET_FORCE"
+      ],
+      "followup_ids": [
+        "net_force_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "net_force_followup",
+      "concept_id": "net_force",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "What is the combined horizontal force on the cart, and what does that tell you about its velocity?"
+      },
+      "rubric": [
+        "Add forces on the selected object as vectors. Zero net force means zero acceleration, which can coexist with motion."
+      ],
+      "misconception_ids": [
+        "MOTION_REQUIRES_NET_FORCE"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "net_force_reassess",
+      "concept_id": "net_force",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "A luggage cart glides along at a steady speed in a straight line. What can you say about the sum of the forces on it?"
+      },
+      "rubric": [
+        "Add forces on the selected object as vectors. Zero net force means zero acceleration, which can coexist with motion."
+      ],
+      "misconception_ids": [
+        "MOTION_REQUIRES_NET_FORCE"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "inertia_initial",
+      "concept_id": "inertia",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "A puck slides across a frictionless horizontal table. After the initial push ends, what happens to its motion? Explain why."
+      },
+      "rubric": [
+        "With zero net force, an already moving object continues at constant speed in the same direction."
+      ],
+      "misconception_ids": [
+        "CONTINUOUS_FORCE_REQUIRED"
+      ],
+      "followup_ids": [
+        "inertia_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "inertia_followup",
+      "concept_id": "inertia",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "After the hand lets go, what horizontal forces act on the puck, and how would its speed change?"
+      },
+      "rubric": [
+        "With zero net force, an already moving object continues at constant speed in the same direction."
+      ],
+      "misconception_ids": [
+        "CONTINUOUS_FORCE_REQUIRED"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "inertia_reassess",
+      "concept_id": "inertia",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "A spacecraft is coasting far from other objects. Its engine shuts off. How do its speed and direction change, and why?"
+      },
+      "rubric": [
+        "With zero net force, an already moving object continues at constant speed in the same direction."
+      ],
+      "misconception_ids": [
+        "CONTINUOUS_FORCE_REQUIRED"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "friction_initial",
+      "concept_id": "friction",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "A book slides to the right across a rough table after you let go. What horizontal interaction could change its speed?"
+      },
+      "rubric": [
+        "Sliding friction is a contact force opposing relative sliding. It can account for a sliding object slowing once a push ends."
+      ],
+      "misconception_ids": [
+        "FRICTION_IS_NOT_A_FORCE"
+      ],
+      "followup_ids": [
+        "friction_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "friction_followup",
+      "concept_id": "friction",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "What does the table do to the sliding book, and in which direction?"
+      },
+      "rubric": [
+        "Sliding friction is a contact force opposing relative sliding. It can account for a sliding object slowing once a push ends."
+      ],
+      "misconception_ids": [
+        "FRICTION_IS_NOT_A_FORCE"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "friction_reassess",
+      "concept_id": "friction",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "A box slides left across a rough floor with no one pushing it. What contact force acts horizontally and which way does it point?"
+      },
+      "rubric": [
+        "Sliding friction is a contact force opposing relative sliding. It can account for a sliding object slowing once a push ends."
+      ],
+      "misconception_ids": [
+        "FRICTION_IS_NOT_A_FORCE"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "acceleration_initial",
+      "concept_id": "acceleration",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "The same horizontal net force acts on two carts. One cart has twice the mass of the other. Compare their accelerations and explain."
+      },
+      "rubric": [
+        "For a fixed net force, acceleration is inversely proportional to mass. Twice the mass gives half the acceleration."
+      ],
+      "misconception_ids": [
+        "HEAVIER_ACCELERATES_MORE"
+      ],
+      "followup_ids": [
+        "acceleration_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "acceleration_followup",
+      "concept_id": "acceleration",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "How would doubling a cart's mass change its acceleration if the net force stayed the same?"
+      },
+      "rubric": [
+        "For a fixed net force, acceleration is inversely proportional to mass. Twice the mass gives half the acceleration."
+      ],
+      "misconception_ids": [
+        "HEAVIER_ACCELERATES_MORE"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "acceleration_reassess",
+      "concept_id": "acceleration",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "Two sleds experience identical net forces. The second has three times the mass. Compare their accelerations and explain the relationship."
+      },
+      "rubric": [
+        "For a fixed net force, acceleration is inversely proportional to mass. Twice the mass gives half the acceleration."
+      ],
+      "misconception_ids": [
+        "HEAVIER_ACCELERATES_MORE"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "force_pairs_initial",
+      "concept_id": "force_pairs",
+      "kind": "INITIAL",
+      "text_by_language": {
+        "en": "A person on a skateboard pushes on a wall and rolls away. Which two objects experience the forces in this interaction?"
+      },
+      "rubric": [
+        "The two forces in an interaction are equal and opposite and act on different objects. They do not cancel on either object alone."
+      ],
+      "misconception_ids": [
+        "ACTION_REACTION_CANCEL"
+      ],
+      "followup_ids": [
+        "force_pairs_followup"
+      ],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "force_pairs_followup",
+      "concept_id": "force_pairs",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "If you draw forces on only the person, which force in the wall–person pair belongs in that diagram?"
+      },
+      "rubric": [
+        "The two forces in an interaction are equal and opposite and act on different objects. They do not cancel on either object alone."
+      ],
+      "misconception_ids": [
+        "ACTION_REACTION_CANCEL"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    },
+    {
+      "id": "force_pairs_reassess",
+      "concept_id": "force_pairs",
+      "kind": "REASSESS",
+      "text_by_language": {
+        "en": "Two carts push apart when a spring between them is released. Why can each cart move even though the interaction forces are equal and opposite?"
+      },
+      "rubric": [
+        "The two forces in an interaction are equal and opposite and act on different objects. They do not cancel on either object alone."
+      ],
+      "misconception_ids": [
+        "ACTION_REACTION_CANCEL"
+      ],
+      "followup_ids": [],
+      "difficulty": "APPLIED"
+    }
+  ],
+  "misconceptions": [
+    {
+      "id": "MOTION_REQUIRES_NET_FORCE",
+      "concept_id": "net_force",
+      "description": "Treats constant velocity as evidence of a nonzero net force.",
+      "positive_evidence": [
+        "Explicitly affirms that constant velocity requires a nonzero net force in the given example."
+      ],
+      "counterevidence": [
+        "Add forces on the selected object as vectors. Zero net force means zero acceleration, which can coexist with motion."
+      ],
+      "followup_question_ids": [
+        "net_force_followup"
+      ],
+      "intervention_id": "review_net_force",
+      "confirm_in_followup": true
+    },
+    {
+      "id": "CONTINUOUS_FORCE_REQUIRED",
+      "concept_id": "inertia",
+      "description": "Believes a continuing force is needed to keep an object moving at constant velocity.",
+      "positive_evidence": [
+        "Explicitly affirms that needs a continuous force to keep moving in the given example."
+      ],
+      "counterevidence": [
+        "With zero net force, an already moving object continues at constant speed in the same direction."
+      ],
+      "followup_question_ids": [
+        "inertia_followup"
+      ],
+      "intervention_id": "review_inertia",
+      "confirm_in_followup": true
+    },
+    {
+      "id": "FRICTION_IS_NOT_A_FORCE",
+      "concept_id": "friction",
+      "description": "Treats sliding friction as something other than a force on the object.",
+      "positive_evidence": [
+        "Explicitly affirms that friction is not a force in the given example."
+      ],
+      "counterevidence": [
+        "Sliding friction is a contact force opposing relative sliding. It can account for a sliding object slowing once a push ends."
+      ],
+      "followup_question_ids": [
+        "friction_followup"
+      ],
+      "intervention_id": "review_friction",
+      "confirm_in_followup": true
+    },
+    {
+      "id": "HEAVIER_ACCELERATES_MORE",
+      "concept_id": "acceleration",
+      "description": "Predicts greater acceleration for a heavier object under the same net force.",
+      "positive_evidence": [
+        "Explicitly affirms that the heavier cart accelerates more in the given example."
+      ],
+      "counterevidence": [
+        "For a fixed net force, acceleration is inversely proportional to mass. Twice the mass gives half the acceleration."
+      ],
+      "followup_question_ids": [
+        "acceleration_followup"
+      ],
+      "intervention_id": "review_acceleration",
+      "confirm_in_followup": true
+    },
+    {
+      "id": "ACTION_REACTION_CANCEL",
+      "concept_id": "force_pairs",
+      "description": "Adds an action–reaction pair to the force balance of one object.",
+      "positive_evidence": [
+        "Explicitly affirms that the two forces cancel on the same object in the given example."
+      ],
+      "counterevidence": [
+        "The two forces in an interaction are equal and opposite and act on different objects. They do not cancel on either object alone."
+      ],
+      "followup_question_ids": [
+        "force_pairs_followup"
+      ],
+      "intervention_id": "review_force_pairs",
+      "confirm_in_followup": true
+    }
+  ],
+  "interventions": [
+    {
+      "id": "review_net_force",
+      "concept_ids": [
+        "net_force"
+      ],
+      "explanation": "Balanced forces add to zero. That leaves the cart's existing velocity unchanged.",
+      "steps": [
+        "Sketch both pulls on the same cart.",
+        "Compare the net force with the change in velocity."
+      ],
+      "estimated_minutes": 2
+    },
+    {
+      "id": "review_inertia",
+      "concept_ids": [
+        "inertia"
+      ],
+      "explanation": "A net force changes velocity. An already moving object keeps the same velocity when the net force is zero.",
+      "steps": [
+        "Compare a puck sliding on a rough mat with one on a nearly frictionless surface.",
+        "Ask what changes as friction approaches zero."
+      ],
+      "estimated_minutes": 2
+    },
+    {
+      "id": "review_friction",
+      "concept_ids": [
+        "friction"
+      ],
+      "explanation": "The surface exerts sliding friction on the object, opposite the object's sliding relative to that surface.",
+      "steps": [
+        "Identify the object and the two surfaces in contact.",
+        "Draw one arrow for the sliding friction acting on the object."
+      ],
+      "estimated_minutes": 2
+    },
+    {
+      "id": "review_acceleration",
+      "concept_ids": [
+        "acceleration"
+      ],
+      "explanation": "Acceleration equals net force divided by mass. Under the same net force, the more massive object accelerates less.",
+      "steps": [
+        "Keep the net force fixed and compare two different masses.",
+        "Ask students to predict each acceleration before calculating it."
+      ],
+      "estimated_minutes": 2
+    },
+    {
+      "id": "review_force_pairs",
+      "concept_ids": [
+        "force_pairs"
+      ],
+      "explanation": "Each member of a force pair acts on a different object. Add forces to find a net force only after choosing which object to analyze.",
+      "steps": [
+        "Draw separate outlines for the two interacting objects.",
+        "Place one interaction force on each outline and label its recipient."
+      ],
+      "estimated_minutes": 2
+    }
+  ]
+}
