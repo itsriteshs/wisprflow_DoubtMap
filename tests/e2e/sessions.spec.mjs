@@ -121,13 +121,15 @@ test("teacher and two isolated students share a persistent, synchronized assessm
     await teacher.getByRole("button", { name: "Start assessment" }).click();
     for (const student of [first, second]) {
       await expect(student.getByText("Assessment in progress.", { exact: true })).toBeVisible();
-      await expect(student.getByText(/Diagnostic questions are pending/)).toBeVisible();
+      await expect(student.getByRole("heading", { name: "Assessment question" })).toBeVisible();
     }
     const active = await roundState(teacherContext, code, "teacher", teacherHeaders);
     const deadline = active.round_state.deadline_at;
     expect(Date.parse(deadline) - Date.parse(active.round_state.started_at)).toBe(120_000);
     await expect.poll(async () => Math.abs(await timerSeconds(first) - await timerSeconds(second))).toBeLessThanOrEqual(2);
     await expect.poll(() => timerSeconds(first)).toBeLessThan(117);
+    const questionAtStart = await firstContext.request.post(endpoint(code, `/rounds/${round}/next`), { headers: firstHeaders, data: {} });
+    const originalAssignment = (await questionAtStart.json()).assignment.assignment_id;
     const beforeReload = await timerSeconds(first);
     await first.reload();
     await expect(first.getByRole("timer")).toBeVisible();
@@ -142,6 +144,9 @@ test("teacher and two isolated students share a persistent, synchronized assessm
     const restored = await roundState(firstContext, code, "student", firstHeaders);
     expect(restored.participant_id).toBe(originalParticipant.participant_id);
     expect(restored.round_state.deadline_at).toBe(deadline);
+    const restoredAssignment = await firstContext.request.post(endpoint(code, `/rounds/${round}/next`), { headers: firstHeaders, data: {} });
+    expect(restoredAssignment.status()).toBe(200);
+    expect((await restoredAssignment.json()).assignment.assignment_id).toBe(originalAssignment);
     await expect(first.getByText("Assessment in progress.", { exact: true })).toBeVisible();
 
     expect((await secondContext.request.post(endpoint(code, `/rounds/${round}/end`), { headers: secondHeaders, data: {} })).status()).toBe(403);

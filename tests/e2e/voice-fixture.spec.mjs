@@ -114,10 +114,10 @@ test("fixture student voice uses active session auth, stops replay, and discards
     await student.getByRole("checkbox", { name: /I agree to join/ }).check();
     await student.getByRole("button", { name: "Join assessment" }).click();
     await expect(student.getByText("Waiting for your teacher to start the assessment.")).toBeVisible();
-    await expect(student.getByRole("heading", { name: "Practice voice check" })).toHaveCount(0);
+    await expect(student.getByRole("heading", { name: "Assessment question" })).toHaveCount(0);
 
     await teacher.getByRole("button", { name: "Start assessment" }).click();
-    await expect(student.getByRole("heading", { name: "Practice voice check" })).toBeVisible();
+    await expect(student.getByRole("heading", { name: "Assessment question" })).toBeVisible();
     await access(student);
     await student.getByRole("button", { name: "Replay" }).click();
     await expect.poll(() => student.evaluate(() => window.voiceFixture.speaks)).toBe(1);
@@ -133,7 +133,7 @@ test("fixture student voice uses active session auth, stops replay, and discards
     await expect(student.getByLabel("Review and edit transcript")).toHaveValue(fixtureTranscript);
     await student.getByLabel("Review and edit transcript").fill("cwnd doubles approximately per RTT.");
     await student.getByRole("button", { name: "Confirm transcript" }).click();
-    await expect(student.getByRole("heading", { name: "Confirmed practice response" })).toBeVisible();
+    await expect(student.getByRole("heading", { name: "Follow-up question" })).toBeVisible();
     await inactiveTracks(student);
     await expect(student.getByRole("timer")).toHaveText(/0:0[3-5]/, { timeout: 35_000 });
 
@@ -146,7 +146,7 @@ test("fixture student voice uses active session auth, stops replay, and discards
     await expect(student.getByText("The assessment has ended.")).toBeVisible();
     await inactiveTracks(student);
     expect(lateUploads).toBe(0);
-    await expect(student.getByRole("heading", { name: "Practice voice check" })).toHaveCount(0);
+    await expect(student.getByRole("heading", { name: "Follow-up question" })).toHaveCount(0);
   } finally {
     await browser.close();
   }

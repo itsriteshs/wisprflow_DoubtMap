@@ -1,0 +1,40 @@
+from sqlalchemy import func, select, update
+
+from app.models.diagnostic import Assignment, Attempt, Diagnosis
+
+
+def open_assignment(db, round_id, participant_id):
+    return db.scalar(select(Assignment).where(
+        Assignment.round_id == round_id, Assignment.participant_id == participant_id,
+        Assignment.finished_at.is_(None),
+    ))
+
+
+def finish_assignment(db, assignment, now, status, *, outcome="INSUFFICIENT", misconception=None,
+                      evidence=None, rationale="No classification was recorded.", method="UNAVAILABLE", version=1):
+    assignment.status = status
+    assignment.finished_at = now
+    db.add(Diagnosis(assignment_id=assignment.id, concept_id=assignment.concept_id,
+                     outcome=outcome, misconception_id=misconception, evidence_refs=evidence or [],
+                     strength="INSUFFICIENT" if outcome == "INSUFFICIENT" else "SUPPORTED",
+                     rationale=rationale, method=method, rubric_version=version, created_at=now))
+
+
+def abandon_pending(db, assignment_id):
+    db.execute(update(Attempt).where(
+        Attempt.assignment_id == assignment_id, Attempt.state.in_(("PROCESSING", "RETRYABLE")),
+    ).values(state="ABANDONED", lease_nonce=None, lease_expires_at=None, transcript=""))
+
+
+def expire_assignments(db, round_id, now, version):
+    for assignment in db.scalars(select(Assignment).where(
+        Assignment.round_id == round_id, Assignment.finished_at.is_(None),
+    )):
+        abandon_pending(db, assignment.id)
+        finish_assignment(db, assignment, now, "EXPIRED", version=version)
+
+
+def completed_count(db, round_id):
+    return db.scalar(select(func.count(func.distinct(Assignment.participant_id))).where(
+        Assignment.round_id == round_id, Assignment.status == "COMPLETE",
+    ))

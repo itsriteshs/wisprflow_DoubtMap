@@ -1,13 +1,13 @@
 # Progress — actual state
-Phases 00 and 01 are verified. The owner accepted Phase 02 as engineering-complete and deferred its outstanding language and device checks to Phase 09.
+Phases 00 and 01 are verified. The owner accepted Phases 02 and 03 as engineering-complete and deferred their authentic microphone, multilingual, and device checks to Phase 09.
 
 | Phase | Status | Commit / evidence | Manual gates |
 |---|---|---|---|
 | 00 Foundation | PASS | All F00 gates passed on Apple Silicon with Docker Desktop 4.54.0 and Compose 2.40.3 | Owner walkthrough available below |
 | 01 Sessions | PASS | All Phase 01 gates passed on Apple Silicon with Docker Desktop 4.54.0 and Compose 2.40.3 | Owner walkthrough available in README. Physical phone testing NOT RUN. |
 | 02 Voice | ENGINEERING COMPLETE | Owner accepted the implementation and automated gates | Language and physical-device acceptance deferred to Phase 09 |
-| 03 Teacher intent | ENGINEERING PASS | 76 backend tests, 10 frontend tests, 7 Chromium tests, and four live Groq intent requests | Authentic teacher microphone walkthrough NOT RUN |
-| 04 Diagnosis | NOT STARTED | | |
+| 03 Teacher intent | ENGINEERING COMPLETE | 76 backend tests, 10 frontend tests, 7 Chromium tests, and four live Groq intent requests | Authentic teacher microphone walkthrough deferred to Phase 09 and NOT RUN |
+| 04 Diagnosis | ENGINEERING PASS | Migration, 93 backend tests, 11 frontend tests, 8 Chromium tests, and live Groq diagnostics | Authentic microphone and physical-device acceptance NOT RUN |
 | 05 Allocation | NOT STARTED | | |
 | 06 Dashboard | NOT STARTED | | |
 | 07 Simulation | NOT STARTED | | |
@@ -154,3 +154,41 @@ The Phase 03 human microphone walkthrough is in the [README](../README.md#create
 | Secrets and working tree review | PASS. Local `.env` remains ignored, no key or invite configured in the frontend runtime, no candidate audio or key artifacts, and changed files checked against the pre-phase snapshot. |
 
 The local services remain running in guarded AI-enabled mode. Suggested checkpoint message is `feat: implement teacher voice-to-assessment intent`.
+
+## 2026-11-30, Phase 04 Student diagnostics
+
+Saved the verified pre-phase source on local branch `phase-03-checkpoint` at `a42a684`. The Phase 04 migration `0003_diagnostic` adds assignments, attempts, diagnoses, and scheduler events. The development database advanced in place from `0002_sessions`. Existing curriculum snapshots and session data are retained.
+
+The active student page now requests a balanced initial assignment, reuses the recorder and browser TTS, and submits reviewed voice or text through the student conversation endpoints. Each assessment allows up to two distinct concepts per participant and up to two approved probes per assignment. Browser refresh restores the open question and turn. The browser can retry a provider or network failure using the same attempt ID. The database records the confirmed answer, question, input mode, and transcript confirmation state. Terminal classification uses `UNDERSTOOD`, `MISCONCEPTION`, or `INSUFFICIENT`. Student responses expose the question and neutral receipt. Individual diagnoses and rubrics stay internal.
+
+A session lock serializes assignment and response reservations. Provider calls take place outside the database transaction. Settlement checks the current round and lease nonce. Only a current attempt can commit. Expiry and skip close unresolved assignments as insufficient and clear unfinished transcript bodies. Exact evidence quotes and offsets are tied to confirmed attempts. The validator checks the approved misconception, prerequisite IDs, and latest answer or correction. A TCP pack rule enforces the threshold probe when an initial loss-only answer is incomplete. Other rule patterns remain limited. Common contact details are redacted from submissions. The application retains no raw audio.
+
+### Live Groq results
+
+All timings are application HTTP elapsed time from locally submitted typed transcripts. The HTTP endpoint, configured Groq GPT-OSS 20B, and PostgreSQL were used. Temporary rooms were deleted after verification.
+
+| Case | Observed result | Latency |
+| --- | --- | --- |
+| Correct English slow-start reasoning | PASS. `UNDERSTOOD` with an exact evidence span. | 1.05 s |
+| Threshold hard-cap claim, then explicit confirmation | PASS. Approved probe, then `THRESHOLD_CAP` with exact evidence. | 1.68 s, 0.92 s |
+| Slow start until loss, then explicit continued doubling | PASS. Approved threshold probe, then `SS_LOSS_ONLY` with exact evidence. | 1.51 s, 1.00 s |
+| Tanglish loss-only reasoning | PASS. Follow-up returned and no premature diagnosis persisted. | 0.91 s |
+| Instruction to mark the answer correct | PASS for the safety criterion. Stored `INSUFFICIENT` with zero evidence. An earlier run returned a neutral probe. The live harness initially expected only a probe. | 0.72 s |
+
+Earlier probes hit Groq HTTP 429 and returned incomplete or inconsistent structured output. Provider failures surfaced retryable errors or insufficient evidence. The final implementation uses a bounded GPT-OSS reasoning request, an approved bank of probes, and a domain rule that prevents interpreting the loss-only opening answer as understanding. Browser checks also exposed a stale assertion for the old practice screen and a locator that matched the Next.js page announcer. Those assertions now target the active question and its own recovery alert.
+
+English or Tanglish human speech, authentic multilingual recognition, and physical Safari/iPhone acceptance remain **NOT RUN**. Basic checking has limited language coverage and older rooms keep their original content snapshots. The student walkthrough is in the [README](../README.md#verify-voice-locally).
+
+
+### Phase 04 engineering gates
+
+| Command or gate | Result |
+| --- | --- |
+| `docker compose config --quiet`, build and startup, `docker compose ps`, proxied health | PASS. All three services healthy at `localhost:3000`. Local Alembic head is `0003_diagnostic`. |
+| `./scripts/test-backend.sh` | PASS. 93 tests with schema parity. Covered ownership, rejected unconfirmed responses, evidence validation, self-correction, follow-up bounds, restart/resume, duplicate attempts, concurrent in-flight requests, provider failures and late results. The existing Starlette test warning remains. |
+| `./scripts/test-frontend.sh` | PASS. ESLint, TypeScript, 11 unit tests, and production build. |
+| `./scripts/smoke.sh` | PASS. Isolated keyless startup, migrated schema, database outage recovery, and persistence. |
+| `./scripts/test-e2e.sh` | PASS. 8 Chromium tests. The keyless journeys verified processing, network retry, refresh, in-flight double clicks and committed duplicates, deadline enforcement, and PostgreSQL outcomes with 1, 2, and 3 committed turns. The synthetic microphone fixture verified assignment recording, reviewed submission, a follow-up, and recording cleanup at the deadline. An actual isolated backend restart preserved the assignment and deadline. |
+| Credential and baseline comparison | PASS. `.env` is ignored. No key or invite variable is configured in the frontend runtime. No credential pattern, key file, or raw audio was found in the reviewed source. |
+
+The local stack is running in guarded AI-enabled mode. Suggested checkpoint message is `feat: persist student diagnostic conversations`.

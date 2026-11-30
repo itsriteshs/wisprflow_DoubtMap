@@ -17,7 +17,8 @@ class GroqReasoner:
         self.client = client
         self.model = model
 
-    async def extract(self, schema: type[Result], instructions: str, context: str) -> Result:
+    async def extract(self, schema: type[Result], instructions: str, context: str, *,
+                      concise: bool = False) -> Result:
         shape = schema.model_json_schema()
         response_format: dict = {"type": "json_object"}
         if self.model in STRICT_MODELS:
@@ -26,11 +27,13 @@ class GroqReasoner:
             }}
         else:
             instructions += "\nReturn a JSON object matching this schema: " + json.dumps(shape)
+        settings = {"reasoning_effort": "low", "include_reasoning": False} if concise and self.model.startswith("openai/gpt-oss-") else {}
         try:
             response = await request_groq(self.client, "POST", "chat/completions", json={
                 "model": self.model,
                 "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": context}],
-                "max_completion_tokens": 1000,
+                "max_completion_tokens": 1400 if concise else 1000,
+                **settings,
                 "response_format": response_format,
             })
         except DomainError as error:
@@ -39,6 +42,8 @@ class GroqReasoner:
             raise DomainError(503, "REASONING_RESPONSE_REJECTED", "The reasoning provider could not interpret the command. Retry, use basic commands, or edit the draft manually.") from error
         try:
             choice = response.json()["choices"][0]
+            if choice["finish_reason"] == "length":
+                raise DomainError(503, "PROVIDER_RESPONSE_TRUNCATED", "The reasoning response was incomplete.")
             if choice["finish_reason"] != "stop":
                 raise ValueError("Incomplete output.")
             return schema.model_validate_json(choice["message"]["content"], strict=True)

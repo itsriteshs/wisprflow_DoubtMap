@@ -74,7 +74,7 @@ def clocked(client):
 def test_full_pack_and_private_content_boundaries(client):
     pack = load_topic_packs()[TOPIC]
     assert len(pack.concepts) == 5
-    assert len(pack.questions) == 15
+    assert len(pack.questions) == 20
     assert len(pack.misconceptions) == 7
     assert pack.source_refs[0].id == "rfc5681"
     preview = client.get(f"/api/v1/topics/{TOPIC}/preview", params={"objective_ids": "avoidance"}).json()

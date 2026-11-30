@@ -2,7 +2,7 @@
   "id": "tcp_congestion_control",
   "title": "TCP congestion control",
   "description": "How TCP adjusts its congestion window as it probes for capacity and responds to loss.",
-  "version": 1,
+  "version": 2,
   "concepts": [
     {
       "id": "cwnd",
@@ -11,7 +11,26 @@
       "required_reasoning": [
         "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
       ],
-      "prerequisite_ids": []
+      "prerequisite_ids": [],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "outstanding",
+              "in flight",
+              "unacknowledged"
+            ],
+            [
+              "sender",
+              "send"
+            ],
+            [
+              "congestion",
+              "network"
+            ]
+          ]
+        }
+      ]
     },
     {
       "id": "threshold",
@@ -20,7 +39,48 @@
       "required_reasoning": [
         "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
       ],
-      "prerequisite_ids": []
+      "prerequisite_ids": [],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "threshold",
+              "ssthresh",
+              "it",
+              "exponential growth stops"
+            ],
+            [
+              "linearly",
+              "additive",
+              "congestion avoidance"
+            ],
+            [
+              "exponential",
+              "doubling",
+              "can grow beyond"
+            ]
+          ]
+        },
+        {
+          "all_of": [
+            [
+              "maximum possible congestion window",
+              "hard upper limit",
+              "stops there",
+              "cannot grow beyond",
+              "never grows past"
+            ]
+          ],
+          "unless": [
+            "not the maximum",
+            "not a hard",
+            "actually",
+            "linearly",
+            "can exceed"
+          ],
+          "misconception_id": "THRESHOLD_CAP"
+        }
+      ]
     },
     {
       "id": "slow_start",
@@ -32,6 +92,92 @@
       "prerequisite_ids": [
         "cwnd",
         "threshold"
+      ],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "exponential",
+              "approximately doubles",
+              "roughly doubles",
+              "doubles",
+              "twofold"
+            ],
+            [
+              "threshold"
+            ],
+            [
+              "until",
+              "transitions",
+              "reaches",
+              "after"
+            ]
+          ],
+          "unless": [
+            "still doubles",
+            "continues doubling",
+            "regardless",
+            "maximum possible",
+            "not exponential",
+            "never",
+            "only packet loss"
+          ]
+        },
+        {
+          "all_of": [
+            [
+              "continues increasing linearly",
+              "continues growing linearly",
+              "switches to congestion avoidance"
+            ],
+            [
+              "threshold",
+              "exponential",
+              "reaching it"
+            ]
+          ]
+        },
+        {
+          "all_of": [
+            [
+              "continues doubling",
+              "keeps doubling",
+              "still doubles",
+              "double aagum"
+            ]
+          ],
+          "unless": [
+            "does not",
+            "would not",
+            "not double",
+            "until",
+            "before",
+            "switches",
+            "linearly"
+          ],
+          "misconception_id": "SS_LOSS_ONLY"
+        }
+      ],
+      "initial_probe_rules": [
+        {
+          "all_of": [
+            [
+              "double",
+              "doubling",
+              "exponential"
+            ],
+            [
+              "loss",
+              "drop"
+            ]
+          ],
+          "unless": [
+            "threshold",
+            "ssthresh",
+            "linearly",
+            "congestion avoidance"
+          ]
+        }
       ]
     },
     {
@@ -41,7 +187,25 @@
       "required_reasoning": [
         "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
       ],
-      "prerequisite_ids": []
+      "prerequisite_ids": [],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "congestion",
+              "router queue",
+              "network queue"
+            ],
+            [
+              "signal",
+              "may indicate",
+              "can indicate",
+              "may be full",
+              "packet drop"
+            ]
+          ]
+        }
+      ]
     },
     {
       "id": "avoidance",
@@ -54,6 +218,27 @@
         "cwnd",
         "threshold",
         "slow_start"
+      ],
+      "diagnostic_rules": [
+        {
+          "all_of": [
+            [
+              "additive",
+              "linear",
+              "one segment per round trip"
+            ],
+            [
+              "threshold",
+              "congestion avoidance",
+              "per round trip"
+            ]
+          ],
+          "unless": [
+            "still doubles",
+            "exponential",
+            "not linear"
+          ]
+        }
       ]
     }
   ],
@@ -121,7 +306,8 @@
         "CWND_EQUALS_RWND"
       ],
       "followup_ids": [
-        "cwnd_followup"
+        "cwnd_followup",
+        "cwnd_probe"
       ],
       "difficulty": "BASIC"
     },
@@ -162,7 +348,8 @@
       "concept_id": "threshold",
       "kind": "INITIAL",
       "text_by_language": {
-        "en": "What role does ssthresh play in choosing a growth pattern?"
+        "en": "What role does ssthresh play in choosing a growth pattern?",
+        "tanglish": "Cwnd eppadi valaranum enbadhai ssthresh eppadi decide pannum?"
       },
       "rubric": [
         "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
@@ -172,7 +359,8 @@
         "THRESHOLD_LOSS_ONLY"
       ],
       "followup_ids": [
-        "threshold_followup"
+        "threshold_followup",
+        "threshold_probe"
       ],
       "difficulty": "BASIC"
     },
@@ -181,7 +369,8 @@
       "concept_id": "threshold",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "If the sender reaches a threshold of 16 with no packet loss, what can happen to cwnd afterward?"
+        "en": "If the sender reaches a threshold of 16 with no packet loss, what can happen to cwnd afterward?",
+        "tanglish": "Packet loss illama cwnd ssthresh 16-a reach panna, adhukku appuram enna nadakkum?"
       },
       "rubric": [
         "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
@@ -215,7 +404,8 @@
       "concept_id": "slow_start",
       "kind": "INITIAL",
       "text_by_language": {
-        "en": "How does cwnd usually change in slow start, and what can end that growth pattern?"
+        "en": "How does cwnd usually change in slow start, and what can end that growth pattern?",
+        "tanglish": "Slow start-la cwnd eppadi maarum? Andha growth pattern eppo maarum?"
       },
       "rubric": [
         "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
@@ -225,7 +415,8 @@
         "SS_LINEAR"
       ],
       "followup_ids": [
-        "slow_start_followup"
+        "slow_start_followup",
+        "slow_start_probe"
       ],
       "difficulty": "BASIC"
     },
@@ -234,7 +425,8 @@
       "concept_id": "slow_start",
       "kind": "FOLLOWUP",
       "text_by_language": {
-        "en": "The window has reached ssthresh without loss. Predict the growth over the next round trip."
+        "en": "The window has reached ssthresh without loss. Predict the growth over the next round trip.",
+        "tanglish": "Packet loss illama cwnd ssthresh-a reach panna, adutha RTT-la eppadi maarum?"
       },
       "rubric": [
         "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
@@ -277,7 +469,8 @@
         "LOSS_RECEIVER_ONLY"
       ],
       "followup_ids": [
-        "loss_followup"
+        "loss_followup",
+        "loss_probe"
       ],
       "difficulty": "BASIC"
     },
@@ -327,7 +520,8 @@
         "CA_DOUBLING"
       ],
       "followup_ids": [
-        "avoidance_followup"
+        "avoidance_followup",
+        "avoidance_probe"
       ],
       "difficulty": "BASIC"
     },
@@ -362,6 +556,88 @@
       ],
       "followup_ids": [],
       "difficulty": "APPLIED"
+    },
+    {
+      "id": "slow_start_probe",
+      "concept_id": "slow_start",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "How would the next two round trips compare after reaching the threshold without packet loss?"
+      },
+      "rubric": [
+        "Under the simplified ACK assumptions, cwnd grows roughly twofold per RTT below ssthresh. Reaching ssthresh or detecting loss changes behavior."
+      ],
+      "misconception_ids": [
+        "SS_LOSS_ONLY",
+        "SS_LINEAR"
+      ],
+      "followup_ids": [],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "threshold_probe",
+      "concept_id": "threshold",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "Compare what the sender might do just below and just above the threshold without loss."
+      },
+      "rubric": [
+        "In the simplified no-loss model, reaching ssthresh changes growth from approximately exponential to additive. cwnd can grow past it."
+      ],
+      "misconception_ids": [
+        "THRESHOLD_CAP",
+        "THRESHOLD_LOSS_ONLY"
+      ],
+      "followup_ids": [],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "cwnd_probe",
+      "concept_id": "cwnd",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "If the network becomes congested while the receiver still has room, what can change at the sender?"
+      },
+      "rubric": [
+        "cwnd limits outstanding sender data as a response to network conditions and is distinct from the receiver window."
+      ],
+      "misconception_ids": [
+        "CWND_EQUALS_RWND"
+      ],
+      "followup_ids": [],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "loss_probe",
+      "concept_id": "loss",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "Compare a full router queue and an empty router queue. What might the sender learn from a lost packet?"
+      },
+      "rubric": [
+        "Classic TCP can treat packet loss as a congestion signal. The response depends on how loss is detected. A receiver buffer can still have space."
+      ],
+      "misconception_ids": [
+        "LOSS_RECEIVER_ONLY"
+      ],
+      "followup_ids": [],
+      "difficulty": "BASIC"
+    },
+    {
+      "id": "avoidance_probe",
+      "concept_id": "avoidance",
+      "kind": "FOLLOWUP",
+      "text_by_language": {
+        "en": "Compare the change in cwnd over two round trips once it is above the threshold."
+      },
+      "rubric": [
+        "Congestion avoidance increases cwnd approximately additively per RTT in the classroom model, with slower growth than slow start."
+      ],
+      "misconception_ids": [
+        "CA_DOUBLING"
+      ],
+      "followup_ids": [],
+      "difficulty": "BASIC"
     }
   ],
   "misconceptions": [
@@ -393,7 +669,8 @@
       "followup_question_ids": [
         "threshold_followup"
       ],
-      "intervention_id": "review_threshold"
+      "intervention_id": "review_threshold",
+      "confirm_in_followup": true
     },
     {
       "id": "THRESHOLD_LOSS_ONLY",
@@ -423,7 +700,8 @@
       "followup_question_ids": [
         "slow_start_followup"
       ],
-      "intervention_id": "review_slow_start"
+      "intervention_id": "review_slow_start",
+      "confirm_in_followup": true
     },
     {
       "id": "SS_LINEAR",

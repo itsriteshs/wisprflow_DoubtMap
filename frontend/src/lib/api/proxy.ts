@@ -75,7 +75,8 @@ export async function proxyApi(request: Request): Promise<Response> {
 
     const response = await fetch(upstream, {
       method: request.method,
-      headers: selectHeaders(request.headers, ["/api/v1/voice/transcribe", "/api/v1/teacher/intent"].includes(incoming.pathname)
+      headers: selectHeaders(request.headers, (["/api/v1/voice/transcribe", "/api/v1/teacher/intent"].includes(incoming.pathname)
+        || /^\/api\/v1\/sessions\/[^/]+\/rounds\/[^/]+\/assignments\/[^/]+\/answer$/.test(incoming.pathname))
         ? [...requestHeaders, "origin", "x-voice-invite"]
         : requestHeaders),
       body,

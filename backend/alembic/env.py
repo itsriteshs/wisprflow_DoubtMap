@@ -3,7 +3,7 @@ from alembic import context
 from app.core.config import settings
 from app.core.database import engine
 from app.models.foundation import Base
-from app.models import sessions  # Register Phase 01 tables in metadata.
+from app.models import diagnostic, sessions  # Register application tables.
 
 
 if context.is_offline_mode():

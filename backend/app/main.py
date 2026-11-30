@@ -5,6 +5,7 @@ import logging
 from fastapi import FastAPI
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.diagnostic import router as diagnostic_router
 from app.api.errors import install_error_handlers
 from app.api.foundation import router as foundation_router
 from app.api.sessions import AdmissionLimits, router as sessions_router
@@ -63,3 +64,4 @@ app.include_router(foundation_router)
 app.include_router(sessions_router)
 app.include_router(voice_router)
 app.include_router(intent_router)
+app.include_router(diagnostic_router)

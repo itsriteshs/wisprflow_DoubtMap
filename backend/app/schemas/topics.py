@@ -15,10 +15,18 @@ class Source(PackRecord):
     url: HttpUrl
 
 
+class DiagnosticRule(PackRecord):
+    all_of: tuple[tuple[NonEmptyText, ...], ...] = Field(min_length=1)
+    unless: tuple[NonEmptyText, ...] = ()
+    misconception_id: NonEmptyText | None = None
+
+
 class Concept(ConceptSummary):
     description: NonEmptyText
     required_reasoning: tuple[NonEmptyText, ...] = Field(min_length=1)
     prerequisite_ids: tuple[TopicId, ...] = ()
+    diagnostic_rules: tuple[DiagnosticRule, ...] = ()
+    initial_probe_rules: tuple[DiagnosticRule, ...] = ()
 
 
 class Edge(PackRecord):
@@ -47,6 +55,7 @@ class Misconception(PackRecord):
     counterevidence: tuple[NonEmptyText, ...] = Field(min_length=1)
     followup_question_ids: tuple[TopicId, ...] = Field(min_length=1)
     intervention_id: TopicId
+    confirm_in_followup: bool = False
 
 
 class Intervention(PackRecord):
@@ -116,6 +125,12 @@ class TopicPack(TopicSummary):
         questions = {q.id: q for q in self.questions}
         misconceptions = {m.id: m for m in self.misconceptions}
         interventions = {item.id: item for item in self.interventions}
+        for concept in self.concepts:
+            for rule in concept.diagnostic_rules:
+                identifier = rule.misconception_id
+                if identifier is not None and (identifier not in misconceptions
+                        or misconceptions[identifier].concept_id != concept.id):
+                    raise ValueError("Invalid diagnostic rule misconception reference.")
         for item in self.interventions:
             if not unique_keys(item.concept_ids, "intervention concept") <= concepts.keys():
                 raise ValueError("Invalid intervention concept.")

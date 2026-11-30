@@ -115,6 +115,10 @@ class VoiceService:
             return next(iter(self.sessions.packs), ""), None
         if token is None:
             raise invalid_capability()
+        if scope.purpose == "STUDENT_ANSWER":
+            return await run_in_threadpool(
+                self.sessions.assignment_voice_context, scope.code, scope.round_id, scope.assignment_id, token,
+            )
         role = "student" if scope.purpose == "STUDENT_VOICE_CHECK" else "teacher"
         return await run_in_threadpool(self.sessions.voice_context, scope.code, scope.round_id, token, role)
 

@@ -3,9 +3,7 @@
 import { useCallback, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { SpeechOutput } from "@/features/voice/speech-output";
-import { VoiceInput } from "@/features/voice/voice-input";
-import type { Transcript } from "@/lib/api/voice";
+import { StudentConversation } from "./student-conversation";
 import { ApiError } from "@/lib/api/client";
 import { languages, sessionCode, sessionsApi, type Language } from "@/lib/api/sessions";
 import { makeToken, rememberToken, storedToken, useStoredToken } from "./browser-session";
@@ -99,19 +97,19 @@ export function StudentEntry({ code }: { code: string }) {
       )}
       {joined && (
         <section className={`${card} space-y-3`}>
+          <h2 className="font-semibold">{sample.data.topic_title}</h2>
           {state.status === "LOBBY" && <p role="status">Waiting for your teacher to start the assessment.</p>}
           {state.status === "ACTIVE" && (
             <>
               <p role="status">Assessment in progress.</p>
               {sample.timing && <>
                 <Countdown timing={sample.timing} />
-                <StudentVoiceCheck
+                <StudentConversation key={state.round_id}
                   code={code} roundId={state.round_id} token={token}
-                  language={sample.data.language}
                   deadline={sample.timing.measuredAt + sample.timing.deadline - sample.timing.serverNow}
                 />
               </>}
-              <p>Diagnostic questions are pending. You can close this tab if you choose to stop participating.</p>
+
             </>
           )}
           {state.status === "COMPLETE" && <p role="status">The assessment has ended.</p>}
@@ -120,7 +118,7 @@ export function StudentEntry({ code }: { code: string }) {
       )}
       {(!token || unknownCredential) && !joined && (
         <form onSubmit={join} className={`${card} space-y-4`}>
-          <p>Participation is voluntary. Classroom understanding checks use student responses. No personal names are needed, and you can skip participation. The practice voice check is optional. If you record, your audio is sent to Groq for transcription.</p>
+          <p>Participation is voluntary. Classroom understanding checks use student responses. No personal names are needed, and you can skip participation. Recording is optional. If you record, audio is sent to Groq for transcription. Confirmed responses may be checked by Groq and stored as classroom evidence.</p>
           <div className="space-y-1">
             <label className="font-semibold" htmlFor="language">Language preference</label>
             <select id="language" className={field} value={language} onChange={(event) => setLanguage(event.target.value as Language)}>
@@ -140,33 +138,5 @@ export function StudentEntry({ code }: { code: string }) {
       )}
       <Link href="/join" className="inline-block text-sm underline">Use a different code</Link>
     </Workspace>
-  );
-}
-
-
-const voicePrompts: Record<Language, string> = {
-  en: "Explain what happens to the congestion window during slow start.",
-  hi: "समझाइए कि स्लो स्टार्ट के दौरान कंजेशन विंडो में क्या बदलाव होता है।",
-  ta: "ஸ்லோ ஸ்டார்ட் நடைபெறும்போது கன்ஜெஷன் விண்டோ எப்படி மாறுகிறது என்பதை விளக்குங்கள்.",
-  hinglish: "Slow start ke dauraan congestion window mein kya badlav hota hai? Samjhaiye.",
-  tanglish: "Slow start nadakkumbodhu congestion window eppadi maarum nu sollunga.",
-};
-
-function StudentVoiceCheck({ code, roundId, token, language, deadline }: {
-  code: string; roundId: string; token: string; language: Language; deadline: number;
-}) {
-  const [confirmed, setConfirmed] = useState<Transcript | null>(null);
-  return (
-    <section aria-labelledby="student-voice" className="space-y-3 rounded-lg border border-slate-200 p-4">
-      <h2 id="student-voice" className="font-semibold">Practice voice check</h2>
-      <p className="text-sm">This example is for checking input and playback. It creates no assessment result.</p>
-      <SpeechOutput text={voicePrompts[language]} language={language} />
-      <VoiceInput scope={{ purpose: "STUDENT_VOICE_CHECK", code, round_id: roundId, token, language }}
-        deadline={deadline} onConfirmed={setConfirmed} />
-      {confirmed && <div className="rounded-md bg-emerald-50 p-3">
-        <h3 className="font-semibold">Confirmed practice response</h3>
-        <p className="whitespace-pre-wrap">{confirmed.transcript}</p>
-      </div>}
-    </section>
   );
 }

@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import engine
 from app.domain.errors import DomainError
+from app.models.diagnostic import Assignment
 from app.models.sessions import ClassroomSession, Participant, RetiredSessionCode, Round, RoundMember
+from app.repositories import diagnostic
 from app.repositories import sessions as repository
 from app.schemas.sessions import CreateSession, JoinSession, JoinedSession, RoundState, StudentRoundState, StudentSession, TeacherSession
 from app.schemas.topics import TopicPack
@@ -120,7 +122,7 @@ class SessionService:
             or current.expected_size != body.expected_size
         ):
             raise DomainError(409, "CREATE_CONFLICT", "This creation credential is tied to a different draft.")
-        self._resolve_deadline(classroom, current, now)
+        self._resolve_deadline(db, classroom, current, now)
         return self._teacher_view(db, classroom, current, now)
 
     @contextmanager
@@ -149,7 +151,7 @@ class SessionService:
                 raise wrong_scope()
 
             current = db.get(Round, classroom.current_round_id)
-            self._resolve_deadline(classroom, current, now)
+            self._resolve_deadline(db, classroom, current, now)
             if participant is None:
                 if current.status == "COMPLETE":
                     raise DomainError(409, "ROUND_COMPLETE", "This assessment has already ended.")
@@ -174,7 +176,7 @@ class SessionService:
         with self._session(code) as (db, classroom, now):
             self._authorize(db, classroom, token, "teacher")
             current = db.get(Round, classroom.current_round_id)
-            self._resolve_deadline(classroom, current, now)
+            self._resolve_deadline(db, classroom, current, now)
             return self._teacher_view(db, classroom, current, now)
 
     def teacher_intent_status(self, code: str, token: str) -> str:
@@ -187,12 +189,36 @@ class SessionService:
         with self._session(code) as (db, classroom, now):
             participant = self._authorize(db, classroom, token, "student")
             current = db.get(Round, classroom.current_round_id)
-            self._resolve_deadline(classroom, current, now)
+            self._resolve_deadline(db, classroom, current, now)
             self._note_seen(participant, now)
             return StudentSession(
                 participant_id=participant.id, language=participant.language,
+                topic_title=classroom.pack_snapshot["title"],
                 round_state=self._student_round(current, now),
             )
+
+    @contextmanager
+    def student_round_scope(self, code: str, round_id: UUID, token: str):
+        with self._session(code) as (db, classroom, now):
+            participant = self._authorize(db, classroom, token, "student")
+            if classroom.current_round_id != round_id:
+                raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round.")
+            if db.get(RoundMember, (round_id, participant.id)) is None:
+                raise wrong_scope()
+            current = db.get(Round, round_id)
+            self._resolve_deadline(db, classroom, current, now)
+            yield db, classroom, current, participant, now
+
+    def assignment_voice_context(self, code: str, round_id: UUID, assignment_id: UUID, token: str):
+        with self.student_round_scope(code, round_id, token) as (db, classroom, current, participant, _):
+            item = db.get(Assignment, assignment_id)
+            if item is None or item.round_id != round_id or item.participant_id != participant.id:
+                raise DomainError(404, "ASSIGNMENT_NOT_FOUND", "This question is unavailable in your assessment.")
+            if current.status == "COMPLETE":
+                raise DomainError(410, "ROUND_EXPIRED", "The assessment has ended.")
+            if current.status != "ACTIVE" or item.status not in {"ASSIGNED", "FOLLOWUP"}:
+                raise DomainError(409, "TURN_CLOSED", "This question cannot accept recordings.")
+            return classroom.pack_snapshot["id"], current.deadline_at
 
     def voice_context(
         self, code: str, round_id: UUID | None, token: str, role: str,
@@ -203,7 +229,7 @@ class SessionService:
             if round_id is not None and classroom.current_round_id != round_id:
                 raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round for this session.")
             current = db.get(Round, classroom.current_round_id)
-            self._resolve_deadline(classroom, current, now)
+            self._resolve_deadline(db, classroom, current, now)
             if role == "student":
                 if current.status == "COMPLETE":
                     conflict = DomainError(410, "ROUND_EXPIRED", "The assessment has ended.")
@@ -222,7 +248,7 @@ class SessionService:
             if classroom.current_round_id != round_id:
                 raise DomainError(404, "ROUND_NOT_FOUND", "This is not the current round for this session.")
             current = db.get(Round, round_id)
-            self._resolve_deadline(classroom, current, now)
+            self._resolve_deadline(db, classroom, current, now)
             if action == "start":
                 if current.status == "COMPLETE":
                     conflict = DomainError(409, "ROUND_COMPLETE", "A completed assessment cannot be restarted.")
@@ -235,7 +261,7 @@ class SessionService:
             elif current.status == "LOBBY":
                 conflict = DomainError(409, "ROUND_NOT_STARTED", "Start the assessment before ending it.")
             elif current.status == "ACTIVE":
-                self._complete(classroom, current, now)
+                self._complete(db, classroom, current, now)
 
             result = self._teacher_round(db, current, now)
         if conflict:
@@ -253,7 +279,7 @@ class SessionService:
             repository.discard_old_codes(db, now)
             for classroom in repository.due_sessions(db, now, limit=100):
                 current = db.get(Round, classroom.current_round_id)
-                self._resolve_deadline(classroom, current, now)
+                self._resolve_deadline(db, classroom, current, now)
                 if classroom.expires_at <= now:
                     self._retire(db, classroom, now)
 
@@ -299,16 +325,17 @@ class SessionService:
         current.version += 1
         classroom.updated_at = now
 
-    def _complete(self, classroom: ClassroomSession, current: Round, effective_end: datetime) -> None:
+    def _complete(self, db: Session, classroom: ClassroomSession, current: Round, effective_end: datetime) -> None:
+        diagnostic.expire_assignments(db, current.id, effective_end, classroom.pack_snapshot["version"])
         current.status = "COMPLETE"
         current.deadline_at = effective_end
         current.completed_at = effective_end
         classroom.expires_at = effective_end + self.retention
         self._touch(classroom, current, effective_end)
 
-    def _resolve_deadline(self, classroom: ClassroomSession, current: Round, now: datetime) -> None:
+    def _resolve_deadline(self, db: Session, classroom: ClassroomSession, current: Round, now: datetime) -> None:
         if current.status == "ACTIVE" and current.deadline_at <= now:
-            self._complete(classroom, current, current.deadline_at)
+            self._complete(db, classroom, current, current.deadline_at)
 
     @staticmethod
     def _student_round(current: Round, now: datetime) -> StudentRoundState:
@@ -322,7 +349,7 @@ class SessionService:
     def _teacher_round(self, db: Session, current: Round, now: datetime) -> RoundState:
         return RoundState(
             **self._student_round(current, now).model_dump(),
-            joined_count=repository.joined_count(db, current.id), completed_count=0,
+            joined_count=repository.joined_count(db, current.id), completed_count=diagnostic.completed_count(db, current.id),
             expected_size=current.expected_size,
         )
 

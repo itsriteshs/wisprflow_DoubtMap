@@ -7,7 +7,7 @@ control=$(mktemp -d "${TMPDIR:-/tmp}/doubtmap-e2e.XXXXXX")
 runner="$project-playwright"
 finish() {
   docker stop "$runner" >/dev/null 2>&1 || true
-  rm -f "$control/restart-requested" "$control/restart-complete"
+  rm -f "$control/restart-requested" "$control/restart-complete" "$control/diagnostic-expected.json"
   rmdir "$control"
 }
 trap 'result=$?; finish || true; cleanup "$result"' EXIT
@@ -18,7 +18,7 @@ compose up -d --build --wait --wait-timeout 120
 # localhost origin. The browser runner never receives the Docker socket.
 frontend=$(compose ps -q frontend)
 docker run --rm --init --ipc=host --name "$runner" --network "container:$frontend" \
-  --mount "type=bind,source=$control,target=/control" "$image" npm test -- sessions.spec.mjs voice-keyless.spec.mjs teacher-intent.spec.mjs &
+  --mount "type=bind,source=$control,target=/control" "$image" npm test -- sessions.spec.mjs voice-keyless.spec.mjs teacher-intent.spec.mjs diagnostic.spec.mjs &
 test_pid=$!
 
 while [ ! -f "$control/restart-requested" ] && kill -0 "$test_pid" 2>/dev/null; do sleep 1; done
@@ -28,6 +28,27 @@ if [ -f "$control/restart-requested" ]; then
   touch "$control/restart-complete"
 fi
 wait "$test_pid"
+
+compose exec -T backend python -c '
+import json, sys
+from uuid import UUID
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.core.database import engine
+from app.models.diagnostic import Assignment, Attempt, Diagnosis
+
+with Session(engine) as db:
+    for expected in json.load(sys.stdin):
+        identifier = UUID(expected["assignment"])
+        assignment = db.get(Assignment, identifier)
+        diagnosis = db.get(Diagnosis, identifier)
+        attempts = list(db.scalars(select(Attempt).where(Attempt.assignment_id == identifier)))
+        assert assignment.status == "COMPLETE"
+        assert diagnosis.outcome == expected["outcome"] and diagnosis.method == "RULE"
+        assert (diagnosis.outcome == "INSUFFICIENT") == (not diagnosis.evidence_refs)
+        assert len(attempts) == expected["turns"] and all(a.state == "COMMITTED" for a in attempts)
+        print(f"Verified stored {diagnosis.outcome} with {len(attempts)} committed turns.")
+' < "$control/diagnostic-expected.json"
 
 # Real browser multipart and backend validation with a test-only provider adapter.
 DOUBTMAP_TEST_INVITE=$(docker run --rm --network none "$image" node -e \

@@ -22,11 +22,11 @@ MULTIPART_SCHEMA = {
         "type": "object", "required": ["audio", "purpose"],
         "properties": {
             "audio": {"type": "string", "format": "binary"},
-            "purpose": {"type": "string", "enum": ["TEACHER_DRAFT", "STUDENT_VOICE_CHECK"]},
+            "purpose": {"type": "string", "enum": ["TEACHER_DRAFT", "STUDENT_VOICE_CHECK", "STUDENT_ANSWER"]},
             "language": {"type": "string", "enum": ["en", "hi", "ta", "hinglish", "tanglish"]},
             "code": {"type": "string"},
             "round_id": {"type": "string", "format": "uuid"},
-            "assignment_id": {"type": "string", "format": "uuid", "description": "Reserved for assigned questions."},
+            "assignment_id": {"type": "string", "format": "uuid", "description": "Required for assessment responses."},
         },
     }}}},
 }

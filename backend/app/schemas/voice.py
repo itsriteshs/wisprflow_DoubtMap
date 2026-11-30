@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.schemas.sessions import Language, SessionCode
 
 
-VoicePurpose = Literal["TEACHER_DRAFT", "STUDENT_VOICE_CHECK"]
+VoicePurpose = Literal["TEACHER_DRAFT", "STUDENT_VOICE_CHECK", "STUDENT_ANSWER"]
 UncertaintyFlag = Literal["POSSIBLE_SILENCE", "LOW_SEGMENT_CONFIDENCE", "REPETITION"]
 
 
@@ -21,8 +21,11 @@ class VoiceScope(BaseModel):
 
     @model_validator(mode="after")
     def validate_scope(self) -> Self:
-        if self.assignment_id is not None:
-            raise ValueError("Assignment-scoped voice is unavailable in this phase.")
+        if self.purpose == "STUDENT_ANSWER":
+            if not (self.code and self.round_id and self.assignment_id):
+                raise ValueError("An assessment response needs a session, round and assignment.")
+        elif self.assignment_id is not None:
+            raise ValueError("Only assessment responses can specify an assignment.")
         if self.purpose == "STUDENT_VOICE_CHECK" and not (self.code and self.round_id):
             raise ValueError("Student voice checks require a session and round.")
         if self.round_id is not None and self.code is None:

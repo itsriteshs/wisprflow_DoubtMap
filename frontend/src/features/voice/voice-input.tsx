@@ -9,6 +9,7 @@ import { useRecorder } from "./use-recorder";
 type Props = {
   scope: VoiceScope;
   deadline?: number;
+  initialInvite?: string;
   disabled?: boolean;
   onConfirmed: (transcript: Transcript, invite: string) => void;
   onCancel?: () => void;
@@ -30,8 +31,8 @@ function useCapabilities() {
   return { caps, retry: () => { setCaps(undefined); setAttempt((value) => value + 1); } };
 }
 
-function Review({ result, onConfirm, disabled }: {
-  result: VoiceResponse; onConfirm: (text: string) => void; disabled: boolean;
+function Review({ result, onConfirm, disabled, maxLength }: {
+  result: VoiceResponse; onConfirm: (text: string) => void; disabled: boolean; maxLength: number;
 }) {
   const [draft, setDraft] = useState(result.transcript);
   const changed = draft.trim() !== result.transcript;
@@ -40,25 +41,27 @@ function Review({ result, onConfirm, disabled }: {
     <div className="space-y-2">
       <label className="block font-semibold">
         Review and edit transcript
-        <textarea className={`${field} mt-1`} rows={4} value={draft} maxLength={8000}
+        <textarea className={`${field} mt-1`} rows={4} value={draft} maxLength={maxLength}
           onChange={(event) => setDraft(event.target.value)} />
       </label>
+      {draft.trim().length > maxLength && <p role="status">Shorten the transcript before confirming.</p>}
       {result.detected_language && <p className="text-sm">Detected language {result.detected_language}</p>}
       {uncertain && <p role="status">Parts of the recording may be unclear. Edit the transcript to clarify it, record again, or use text.</p>}
       <button type="button" className={primary}
-        disabled={disabled || !draft.trim() || (uncertain && !changed)}
+        disabled={disabled || draft.trim().length > maxLength || !draft.trim() || (uncertain && !changed)}
         onClick={() => onConfirm(draft.trim())}>Confirm transcript</button>
     </div>
   );
 }
 
-export function VoiceInput({ scope, deadline, disabled = false, onConfirmed, onCancel, onError }: Props) {
+export function VoiceInput({ scope, deadline, initialInvite = "", disabled = false, onConfirmed, onCancel, onError }: Props) {
   const { caps, retry } = useCapabilities();
-  const [invite, setInvite] = useState("");
+  const [invite, setInvite] = useState(initialInvite);
   const [textMode, setTextMode] = useState(false);
   const [typed, setTyped] = useState("");
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [tickTime, setTickTime] = useState<number | null>(null);
+  const maxLength = scope.purpose === "STUDENT_ANSWER" ? 4000 : 8000;
   const voiceAllowed = caps?.stt === "AVAILABLE" && caps.voice_access === "INVITE_REQUIRED";
   const expired = deadline !== undefined && tickTime !== null && tickTime >= deadline;
   const unavailable = disabled || expired;
@@ -135,7 +138,7 @@ export function VoiceInput({ scope, deadline, disabled = false, onConfirmed, onC
       {state.phase === "CONFIRMED" && <p role="status">Transcript confirmed.</p>}
       {unavailable && <p role="status">Input is closed.</p>}
       {state.phase === "REVIEW" && !textMode && (
-        <Review result={state.result} disabled={unavailable} onConfirm={(transcript) => confirm({
+        <Review result={state.result} maxLength={maxLength} disabled={unavailable} onConfirm={(transcript) => confirm({
           transcript, input_mode: "VOICE",
           transcript_status: transcript === state.result.transcript ? "CONFIRMED" : "EDITED",
           detected_language: state.result.detected_language,
@@ -146,7 +149,7 @@ export function VoiceInput({ scope, deadline, disabled = false, onConfirmed, onC
         <div className="space-y-2">
           <label className="block font-semibold">
             Transcript text
-            <textarea className={`${field} mt-1`} rows={4} value={typed} maxLength={8000}
+            <textarea className={`${field} mt-1`} rows={4} value={typed} maxLength={maxLength}
               onChange={(event) => setTyped(event.target.value)} />
           </label>
           <button className={primary} type="button" disabled={unavailable || !typed.trim()} onClick={() => confirm({

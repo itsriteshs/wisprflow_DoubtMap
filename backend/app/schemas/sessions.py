@@ -97,3 +97,4 @@ class JoinedSession(BaseModel):
 
 class StudentSession(JoinedSession):
     language: Language
+    topic_title: str

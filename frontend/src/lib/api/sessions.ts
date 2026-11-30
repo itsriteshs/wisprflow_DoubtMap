@@ -33,7 +33,7 @@ export type RoundState = StudentRoundState & {
 
 export type TeacherSession = { code: string; round_state: RoundState; approved_graph: ApprovedGraph };
 export type JoinedSession = { participant_id: string; round_state: StudentRoundState };
-export type StudentSession = JoinedSession & { language: Language };
+export type StudentSession = JoinedSession & { language: Language; topic_title: string };
 export type CreateSession = {
   teacher_token: string;
   topic_id: string;
@@ -93,7 +93,7 @@ function isJoinedSession(value: unknown): value is JoinedSession {
 
 function isStudentSession(value: unknown): value is StudentSession {
   return isRecord(value) && typeof value.language === "string" && Object.hasOwn(languages, value.language)
-    && isJoinedSession(value);
+    && typeof value.topic_title === "string" && isJoinedSession(value);
 }
 
 function authorize(token: string): HeadersInit {

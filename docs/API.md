@@ -40,6 +40,10 @@ Teacher draft preview graph may be returned from intent/create or separate safe 
 
 In Phase 03, optional draft context contains `topic_id`, `concept_ids`, and `duration_seconds`. An empty `concept_ids` and null fields in an edit preserve unspecified selections. The response message is the summary. With configured AI, send `X-Voice-Invite` to use the provider from an approved origin. Requests without the invite use basic parsing. A session code always requires a teacher bearer token. The four later-phase actions return `UNSUPPORTED` during Phase 03. The topic preview adds approved initial question text without rubrics or answers.
 
+### Student conversation in Phase 04
+
+`POST next` also restores the current open assignment. `PROCESSING` includes the current question so clients can poll and recover after refresh. Answer submissions accept only `CONFIRMED` or `EDITED` transcripts. The same attempt ID replays its committed receipt, and a concurrent submission returns 202 while the current turn is leased. After processing has failed or the lease expires, a newly confirmed answer may replace the unfinished attempt. A supplied `X-Voice-Invite` selects Groq on an approved origin when configured. Text without a code uses the curated basic mode. `STUDENT_ANSWER` transcription requires an owned active `assignment_id`. Student state also includes the safe `topic_title`.
+
 ## Diagnostic response (internal)
 `{decision:FOLLOWUP|UNDERSTOOD|MISCONCEPTION|INSUFFICIENT, misconception_id:null|string, evidence:[{turn_index:int,quote:string}], rationale:string, followup_question_id:null|string, followup_text:null|string, suspected_prerequisite_ids:[]}`. Validate exact evidence substrings of confirmed turns, permitted IDs, no answers in follow-up (use approved templates where possible), cap lengths and counts. Method and evidence strength derived by service, not AI score. If invalid retry at most once if deadline permits, then insufficient. AI provider failure should return retryable error or clearly labelled rule mode when explicitly selected; never silently fabricate an outcome.
 
